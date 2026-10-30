@@ -35,7 +35,7 @@ leave almost no time between having an idea and running the program.
   and Make EXE (via PyInstaller), which turns it into a program that runs without Python.
 - **The toolkit is Tkinter**, which comes with Python, so programs need nothing else
   installed. Pillow, if you add it to a project, opens more picture formats and lets
-  programs draw on pictures.
+  programs draw on pictures. An Image control can also show a matplotlib chart.
 
 ```python
 from readymade import Form, msgbox
@@ -87,6 +87,9 @@ The repository's `examples` folder has projects to open in the IDE (`readymade e
   someone else changed a row first.
 - **dates**: a planner with a Calendar, DatePickers (one with a time, one that can be empty),
   a TimePicker, and a DataTable with date and time columns.
+- **plot**: a matplotlib chart shown in an Image control, and drawn again as the controls
+  change. It also shows how a library from PyPI gets into the project's own environment
+  (.venv) and its pyproject.toml.
 - **debugging**: a shopping basket with mistakes in it, and a walkthrough of the debugger.
 - **anchors**: a form whose controls follow its size.
 - **hello**: a small first program: type a name and click a button, laid out in a Grid.

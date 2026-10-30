@@ -4,6 +4,7 @@ and other files into Make EXE, and choosing a picture in the designer."""
 import os
 import subprocess
 import sys
+import time
 import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog
@@ -169,6 +170,100 @@ def test_code_can_show_any_file_and_none(tmp_path, loader):
         assert not (program / "images").exists()
         form.Image1.picture = ""
         assert shown_size(form.Image1) is None
+    finally:
+        form.root.destroy()
+
+
+@pytest.fixture
+def Figure():
+    return pytest.importorskip("matplotlib.figure").Figure
+
+
+def color_at(image, x, y):
+    return pictures.to_hex(image._drawing.getpixel((x, y)))
+
+
+def test_a_figure_at_its_own_size(tmp_path, Figure):
+    figure = Figure(figsize=(2, 1), dpi=50, facecolor="#ff0000")
+    form = make_form(tmp_path)
+    image = form.Image1
+    try:
+        image.picture = figure
+        assert image.picture is figure and shown_size(image) == (100, 50) == (image.width, image.height)
+        assert color_at(image, 5, 5) == "#ff0000"
+        figure.set_facecolor("#0000ff")
+        assert color_at(image, 5, 5) == "#ff0000"  # (drawn when it's set...)
+        image.picture = figure
+        assert color_at(image, 5, 5) == "#0000ff"  # (...so set again to show changes)
+        image.picture = ""
+        assert image.picture == "" and shown_size(image) is None
+    finally:
+        form.root.destroy()
+
+
+def test_a_stretched_figure_is_drawn_at_the_controls_size(tmp_path, Figure):
+    from readymade.controls.image import FIGURE_DELAY
+
+    figure = Figure(figsize=(2, 1), dpi=50)
+    form = make_form(tmp_path, sizing="stretch", width=120, height=90)
+    image = form.Image1
+    try:
+        image.picture = figure
+        assert shown_size(image) == (120, 90) == pictures.figure_size(figure)
+        image.width, image.height = 151, 77
+        assert shown_size(image) == (151, 77) and pictures.figure_size(figure) == (120, 90)  # (scaled for now...)
+        time.sleep(FIGURE_DELAY / 1000 + 0.05)
+        form.root.update()
+        assert shown_size(image) == (151, 77) == pictures.figure_size(figure)  # (...then drawn again: sharp)
+        image.sizing = "zoom"  # (the figure's shape, as big as fits)
+        image.width = 300
+        assert shown_size(image) == (151, 77)
+    finally:
+        form.root.destroy()
+
+
+def test_a_figure_waits_till_its_on_screen(tmp_path, Figure):
+    from readymade.controls.image import FIGURE_DELAY
+
+    design = formfile.FormDesign(name="Form1")
+    design.controls.append(REGISTRY["Image"].new_spec("Image1", 0, 0, 50, 50) | {"sizing": "stretch"})
+    formfile.save(design, tmp_path / "Form1.form")
+    form = Form(tmp_path / "Form1.form")
+    form.load()  # (as in Form_load: not shown yet, so not where it ends up, nor its size)
+    try:
+        figure = Figure()
+        form.Image1.picture = figure
+        assert form.Image1.picture is figure and form.Image1.picture_size is None  # (not drawn yet)
+        form.Image1.width = 80
+        form.show()
+        form.root.update()
+        time.sleep(FIGURE_DELAY / 1000 + 0.05)
+        form.root.update()
+        assert form.Image1.picture_size == (80, 50) == pictures.figure_size(figure)  # (drawn once, at its size)
+    finally:
+        form.root.destroy()
+
+
+def test_a_zoomed_figure_keeps_its_shape(tmp_path, Figure):
+    form = make_form(tmp_path, sizing="zoom", width=100, height=100)
+    try:
+        form.Image1.picture = Figure(figsize=(2, 1), dpi=50)
+        assert shown_size(form.Image1) == (100, 50)
+    finally:
+        form.root.destroy()
+
+
+def test_drawing_on_a_figure_keeps_its_pixels(tmp_path, Figure):
+    form = make_form(tmp_path, sizing="stretch", width=100, height=50)
+    image = form.Image1
+    try:
+        image.picture = Figure(facecolor="#ffffff")
+        image.point(3, 3, color="#00ff00")
+        assert image.pixel(3, 3) == "#00ff00" and image.pixel(10, 10) == "#ffffff"
+        assert image.picture == ""  # (just pixels now)
+        image.width = 200  # (scaled, the drawing with it, rather than the Figure drawn again)
+        form.root.update()
+        assert image.pixel(3, 3) == "#00ff00"
     finally:
         form.root.destroy()
 

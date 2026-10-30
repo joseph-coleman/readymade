@@ -9,6 +9,7 @@ Image's pixels always needs Pillow, whose ImageDraw does the work.
 from __future__ import annotations
 
 import functools
+import io
 import math
 import os
 import shutil
@@ -102,6 +103,28 @@ def _scale(photo, size, keep_shape=False):
     if sx > 1 or sy > 1:
         photo = photo.subsample(sx, sy)
     return photo
+
+
+def is_figure(value):
+    """Whether value is a matplotlib Figure (told without importing matplotlib)."""
+    return type(value).__module__.startswith("matplotlib.") and callable(getattr(value, "savefig", None))
+
+
+def figure_size(figure):
+    """A matplotlib Figure's size in pixels, as it's drawn."""
+    return int(figure.bbox.width), int(figure.bbox.height)
+
+
+def from_figure(figure, size=None):
+    """A Pillow image of a matplotlib Figure, drawn at size (width, height) in pixels if given
+    (the Figure takes that size, so its coordinates match the picture's), else at its own."""
+    need_pillow("Showing a matplotlib Figure")  # (matplotlib needs Pillow too, so it's there)
+    if size:
+        # Drawn a whole number of pixels across, cut down from its size: the half makes it the one asked for.
+        figure.set_size_inches((size[0] + 0.5) / figure.dpi, (size[1] + 0.5) / figure.dpi)
+    buffer = io.BytesIO()
+    figure.savefig(buffer, format="rgba", dpi=figure.dpi)  # (its pixels as they are: quicker than a PNG)
+    return _PILImage.frombuffer("RGBA", figure_size(figure), buffer.getbuffer()).copy()
 
 
 # ----- drawing (Pillow only) -----

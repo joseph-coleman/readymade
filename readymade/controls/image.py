@@ -11,6 +11,7 @@ from readymade.controls.base import _MOUSE_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Tooltip
 
 
+FIGURE_DELAY = 150  # ms before drawing a Figure again: after resizing stops, or till it's on screen
 _TEXT_ANCHORS = {"nw": "la", "n": "ma", "ne": "ra", "w": "lm", "center": "mm", "e": "rm",
                  "sw": "ld", "s": "md", "se": "rd"}
 
@@ -21,6 +22,14 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
     picture is the file's path, relative to the program's folder (see app_path); sizing
     chooses how picture and control fit each other. In code, picture can also be set to
     any file, like one the user chose: self.Image1.picture = open_file_dialog()
+
+    Or to a chart: a matplotlib Figure, drawn when it's set (set it again to show changes).
+    With sizing "stretch" or "zoom" it's drawn to the control's size, so it stays sharp (as
+    the control is resized, it's scaled, then drawn again at the new size once that stops):
+
+        figure = Figure(layout="constrained")
+        figure.add_subplot().plot(x, y)
+        self.Image1.picture = figure
 
     With Pillow, code can also draw on the picture's pixels, or on a new one:
 
@@ -48,6 +57,8 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         self._photo = None  # Tk forgets images nothing refers to
         self._natural = None  # the picture's own size
         self._drawing = None  # the picture as a Pillow image, once code draws on it
+        self._figure = None  # a matplotlib Figure shown, drawn again at each new size
+        self._figure_timer = None  # drawing it again in a moment (see _draw_figure_later)
         self._draw = None
         self._version = 0  # counts drawing changes, so the screen knows to catch up
         self._refresh_pending = False
@@ -56,14 +67,17 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
 
     @property
     def picture(self):
-        """The picture file's path, like "images/logo.png" (in the program's folder) or a full path; "" for none."""
-        return self._picture
+        """The picture file's path, like "images/logo.png" (in the program's folder) or a full
+        path; "" for none. In code, also a matplotlib Figure (see the class's help)."""
+        return self._figure if self._figure is not None else self._picture
 
     @picture.setter
-    def picture(self, path):
-        self._picture = str(path or "")
+    def picture(self, value):
+        self._cancel_figure_timer()
         self._drawing = self._draw = None
-        self._show()
+        self._figure = value if pictures.is_figure(value) else None
+        self._picture = "" if self._figure is not None else str(value or "")
+        self._show()  # (drawn now: a Figure changed since it was last set shows its changes)
 
     @property
     def sizing(self):
@@ -107,8 +121,26 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
             edge = 2 * self._border
             self._width, self._height = self._photo.width() + edge, self._photo.height() + edge
         super()._place()
-        if self._ready and self._shown != self._showing():
-            self._show()  # first shown, or a scaled picture's new size needs a new scaling
+        if self._ready and self._shown != self._showing():  # first shown, or a scaled picture's new size
+            resizing = self._figure is not None and self._drawing is not None
+            self._show(draw_figure=not resizing)  # (a Figure takes a while: scaled for now...)
+            if resizing:
+                self._draw_figure_later()  # (...and drawn again once the resizing stops)
+
+    def _draw_figure_later(self):
+        """Draw the Figure in a moment: once resizing stops, or once the Image is on screen."""
+        self._cancel_figure_timer()
+        self._figure_timer = self.widget.after(FIGURE_DELAY, self._draw_figure)
+
+    def _draw_figure(self):
+        self._figure_timer = None
+        if self._figure is not None and self.widget.winfo_exists():
+            self._show()
+
+    def _cancel_figure_timer(self):
+        if self._figure_timer is not None:
+            self.widget.after_cancel(self._figure_timer)
+            self._figure_timer = None
 
     def _inner_size(self):
         edge = 2 * self._border
@@ -119,7 +151,7 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         scaled = self._sizing in ("stretch", "zoom")
         return self._picture, self._version, self._sizing, self._border, self._inner_size() if scaled else None
 
-    def _show(self):
+    def _show(self, draw_figure=True):
         if not self._ready:
             return  # shown once all the properties are set
         self._shown = self._showing()
@@ -127,6 +159,14 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         message = ""
         size = self._inner_size() if self._sizing in ("stretch", "zoom") else None
         keep_shape = self._sizing == "zoom"
+        if self._figure is not None and (draw_figure or self._drawing is None):  # drawn at its size, not scaled
+            if not self.widget.winfo_viewable():
+                self._draw_figure_later()  # (not on screen yet, as in Form_load: drawn at the size it is then)
+            else:
+                if size and keep_shape:
+                    size = pictures.fit(pictures.figure_size(self._figure), size)
+                self._drawing = pictures.from_figure(self._figure, size)
+                size = None
         if self._drawing is not None:
             self._photo = pictures.to_photo(self._drawing, size, keep_shape, master=self.widget)
         elif self._picture:
@@ -164,10 +204,12 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
     def _surface(self):
         if self._draw is None:
             pictures.need_pillow("Drawing on an Image")
-            if self._picture:
-                self._drawing = pictures.open_for_drawing(self.folder / self._picture)
-            else:  # a blank picture the size of the control
-                self._drawing = pictures.blank(self._inner_size())
+            self._figure = None  # (a Figure drawn on: its pixels, as shown, from now on)
+            if self._drawing is None:
+                if self._picture:
+                    self._drawing = pictures.open_for_drawing(self.folder / self._picture)
+                else:  # a blank picture the size of the control
+                    self._drawing = pictures.blank(self._inner_size())
             self._draw = pictures.drawer(self._drawing)
         return self._draw
 
