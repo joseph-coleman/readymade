@@ -38,7 +38,7 @@ def test_parse_text(text, expected):
     ("Ctrl+PgDn", "<Control-KeyPress-Next>"), ("Shift+Up", "<Shift-KeyPress-Up>"), ("Ctrl+Shift+F12", "<Control-Shift-KeyPress-F12>"),
 ])
 def test_shortcut_sequence(shortcut, sequence):
-    assert shortcut_sequence(shortcut) == sequence
+    assert shortcut_sequence(shortcut, platform="linux") == sequence  # (a Mac's are below)
 
 
 @pytest.mark.parametrize("shortcut, message", [
@@ -109,7 +109,7 @@ def test_menus_at_runtime(tmp_path):
         assert [menubar.entrycget(i, "label") for i in range(2)] == ["File", "View"]
         assert menubar.entrycget(0, "underline") == 0
         file_menu = menubar.nametowidget(menubar.entrycget(0, "menu"))
-        assert file_menu.entrycget(0, "accelerator") == "Ctrl+O"
+        assert file_menu.entrycget(0, "accelerator") == menus.accelerator("Ctrl+O")
         assert file_menu.type(1) == "separator"
 
         file_menu.invoke(0)
@@ -223,12 +223,14 @@ def test_project_explorer_opens_its_menu_on_a_right_click(tmp_path, monkeypatch)
     app = App(root, tmp_path / "Shop")
     try:
         tree = app.explorer.tree
-        assert tree.bind("<Button-3>") and not tree.bind("<Button-2>")  # this isn't a Mac
+        clicks = menus.context_clicks(tree)  # (the right button, by this system's numbers)
+        assert all(tree.bind(click) for click in clicks)
+        assert bool(tree.bind("<Button-2>")) == ("<Button-2>" in clicks)
         shown = []
         monkeypatch.setattr(tk.Menu, "tk_popup", lambda menu, x, y, entry="": shown.append(menu))
         root.update()
         x, y, w, h = tree.bbox("form:Form1")
-        tree.event_generate("<Button-3>", x=x + 5, y=y + h // 2)
+        tree.event_generate(clicks[0], x=x + 5, y=y + h // 2)
         assert shown == [app.explorer.menu] and tree.focus() == "form:Form1"
     finally:
         app.runner.stop()

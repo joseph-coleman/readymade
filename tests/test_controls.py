@@ -275,9 +275,12 @@ def test_change_runs_for_code_and_users(tmp_path, closing):
     form.ScrollBar1.value = 3  # (no change, so no event)
     bar = form.ScrollBar1.widget
     pump(form, 0.05)
-    x = next(x for x in range(bar.winfo_width() - 1, 0, -1) if "rightarrow" in bar.identify(x, 8))
-    bar.event_generate("<ButtonPress-1>", x=x, y=8)  # its right arrow, clicked
-    bar.event_generate("<ButtonRelease-1>", x=x, y=8)
+    if form.root.tk.call("tk", "windowingsystem") == "aqua":  # (macOS's scrollbars have no arrows)
+        form.ScrollBar1._scrolled("scroll", 1, "units")
+    else:
+        x = next(x for x in range(bar.winfo_width() - 1, 0, -1) if "rightarrow" in bar.identify(x, 8))
+        bar.event_generate("<ButtonPress-1>", x=x, y=8)  # its right arrow, clicked
+        bar.event_generate("<ButtonRelease-1>", x=x, y=8)
     form.ScrollBar1._scrolled("scroll", -1, "pages")  # a click beside the thumb
     form.ScrollBar1._scrolled("moveto", "0.5")  # the thumb dragged halfway: of 0..50 plus a page of 10
     assert [v for kind, v in changes if kind == "scroll"] == [3, 5, 0, 30]
@@ -482,7 +485,7 @@ def test_tree_colors_fill_the_empty_space_too(tmp_path, closing):
 
 def test_tabstrip_pages_are_the_same_size_in_every_theme(tmp_path, closing):
     """macOS's theme sets a notebook's pages in by about 18 points a side (8 and 17 above and
-    below); a TabStrip's page fills it below its tabs, as in the designer, whatever the theme."""
+    below); a TabStrip's page fills it below its tabs, but for the border the theme draws."""
     from tkinter import ttk
 
     def page_size():
@@ -498,7 +501,8 @@ def test_tabstrip_pages_are_the_same_size_in_every_theme(tmp_path, closing):
         assert page_size() == usual
     finally:
         style.configure("TNotebook", padding="")
-    assert usual[0] >= 296  # (just the page's own border, if the theme draws one)
+    border = 9 if style.theme_use() == "aqua" else 2  # (what the theme draws around the page, whatever the padding)
+    assert usual[0] >= 300 - 2 * border
 
 
 # ----- a toolbar's parts: flat buttons, a borderless Frame, toggles that look like buttons -----
@@ -526,7 +530,10 @@ def test_toolbar_parts(tmp_path, closing):
     assert bold.instate(["selected"])
     assert style.lookup(bold.cget("style"), "foreground", ["selected"]) != "#0000c0"  # (on: the theme's own)
     # A button look that isn't flat: Tk's classic toggle, without its box (except on macOS: see below).
-    assert form.Left.widget.winfo_class() == "Radiobutton" and not int(form.Left.widget.cget("indicatoron"))
+    if form.root.tk.call("tk", "windowingsystem") == "aqua":
+        assert form.Left.widget.winfo_class() == "TRadiobutton"
+    else:
+        assert form.Left.widget.winfo_class() == "Radiobutton" and not int(form.Left.widget.cget("indicatoron"))
     assert int(form.Plain.widget.cget("indicatoron"))
     form.Left.value = True
     form.Right.value = True  # (one group: Left / Center / Right)

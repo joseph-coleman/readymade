@@ -371,7 +371,7 @@ def test_font_dialog_for_programs(monkeypatch):
 
 
 def test_properties_scroll_when_they_dont_fit(app):
-    app.root.geometry("1000x360")
+    app.root.geometry("1000x500")  # (much shorter, and a Mac's bigger widgets leave the rows no room at all)
     app.form.add_control("Label", 16, 16)
     app.root.update()
     panel = app.properties
@@ -384,7 +384,7 @@ def test_properties_scroll_when_they_dont_fit(app):
     app.root.geometry("1000x1300")  # (tall enough for all of a Label's)
     app.root.update()
     assert not panel._bar.winfo_ismapped()
-    app.root.geometry("1000x360")
+    app.root.geometry("1000x500")
     app.root.update()
     assert panel._bar.winfo_ismapped()
     panel.clear()  # nothing to show (say, a module's tab): no scrollbar either

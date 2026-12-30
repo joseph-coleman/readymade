@@ -5,7 +5,7 @@ import types
 
 import pytest
 
-from readymade import Form, formfile, keys
+from readymade import Form, formfile, keys, menus
 from readymade.controls import REGISTRY
 from readymade.form import FORM
 
@@ -116,6 +116,16 @@ def press(form, sequence, **options):
     form.root.update()
     widget.event_generate(sequence, **options)
     form.root.update()
+
+
+def press_access(form, letter):
+    """Press an access key: Alt+letter, or on a Mac Control+Option and the letter's key (which
+    readymade knows by its place on the keyboard: Option changes what it types)."""
+    if form.root.tk.call("tk", "windowingsystem") == "aqua":
+        keycode = (menus._MAC_KEYCODES[letter.upper()] << 24) | ord(letter)
+        press(form, "<KeyPress>", keysym=letter, keycode=keycode, state=MAC_CONTROL | OPTION)
+    else:
+        press(form, f"<Alt-KeyPress-{letter}>")
 
 
 def focused(form):
@@ -382,16 +392,16 @@ def test_access_keys(make_form):
     assert (form.lblQA.widget["text"], form.lblQA.access_key) == ("Q&A", "")  # accesskey off: an & is an &
     assert [form.lblName.access_key, form.Gift.access_key, form.Post.access_key] == ["N", "G", "P"]
     form.Notes.widget.focus_force()
-    press(form, "<Alt-KeyPress-s>")
+    press_access(form, "s")
     assert clicks == ["Save"]
-    press(form, "<Alt-KeyPress-g>")
+    press_access(form, "g")
     assert form.Gift.value is True and focused(form) == "Gift"
-    press(form, "<Alt-KeyPress-p>")
+    press_access(form, "p")
     assert form.Post.value is True
-    press(form, "<Alt-KeyPress-n>")  # a Label goes to the control after it
+    press_access(form, "n")  # a Label goes to the control after it
     assert focused(form) == "Name"
     form.Save.enabled = False
-    press(form, "<Alt-KeyPress-s>")
+    press_access(form, "s")
     assert clicks == ["Save"]  # (not when it's disabled)
 
 
@@ -402,7 +412,7 @@ def test_a_frames_access_key_goes_inside_it(make_form):
         ("OptionButton", "Small", {"container": "fraSize", "tabindex": 2, "top": 8}),
         ("OptionButton", "Large", {"container": "fraSize", "tabindex": 1, "top": 40}),
     )
-    press(form, "<Alt-KeyPress-s>")
+    press_access(form, "s")
     assert focused(form) == "Large"  # its first in Tab order
     assert form.fraSize.widget["text"] == "Size"
 
@@ -423,13 +433,13 @@ def test_a_labels_access_key_follows_the_tab_order(make_form):
         ("Label", "lblName", {"text": "&Name:", "tabindex": 2}),
     )
     assert [c.name for c in form._tab_order()] == ["Email", "Name"]  # Tab passes Labels by
-    press(form, "<Alt-KeyPress-n>")
+    press_access(form, "n")
     assert focused(form) == "Name"
-    press(form, "<Alt-KeyPress-e>")
+    press_access(form, "e")
     assert focused(form) == "Email"
     form.lblEmail.tabindex = 2  # (it reads the order as it is then)
     form.lblName.tabindex = 0
-    press(form, "<Alt-KeyPress-e>")
+    press_access(form, "e")
     assert focused(form) == "Name"
 
 

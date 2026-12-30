@@ -14,9 +14,11 @@ from readymade import Form, formfile
 from readymade.controls import REGISTRY, Block, Column
 from readymade.controls import datatable as datatable_module
 from readymade.controls.datatable import ColumnKind, _shared
+from readymade.menus import primary_mask
 
 COLUMNS = ["Item", "Price : number 2", "Qty : number", "In stock : check", "Size : S | M | L",
            "Total : number 2, readonly"]
+CTRL = primary_mask()  # a key event's state with Ctrl held (⌘ on a Mac)
 
 
 # ----- columns and values (no window needed) -----
@@ -516,7 +518,7 @@ def test_copy_and_paste_like_a_spreadsheet(make_form):
     table._tree.focus_force()
     table.current = (0, "Price")
     settle(form)
-    key(form, "c", state=0x4)  # Ctrl+C: the cell
+    key(form, "c", state=CTRL)  # Ctrl+C: the cell
     assert form.root.clipboard_get() == "1.20"
     table._tree.selection_set("0", "2")
     table.copy()  # several rows chosen: those rows, tab-separated, as spreadsheets copy
@@ -546,12 +548,12 @@ def test_copy_and_paste_like_a_spreadsheet(make_form):
     table._choose_row(0)
     table.copy()  # one chosen row: the row
     assert form.root.clipboard_get() == "Apples\t1.20\t\tTrue\tM\t"  # (empty cells: nothing)
-    key(form, "a", state=0x4)  # Ctrl+A
+    key(form, "a", state=CTRL)  # Ctrl+A
     assert table._tree.selection() == ("0", "1", "2", "3")
     table.editable = False
     form.root.clipboard_clear()
     form.root.clipboard_append("5")
-    key(form, "v", state=0x4)  # (not editable: nothing)
+    key(form, "v", state=CTRL)  # (not editable: nothing)
     assert table[0, "Qty"] is None
 
 
@@ -571,12 +573,12 @@ def test_whole_rows_paste_from_the_first_column_and_a_refused_paste_says_why(mak
     table.copy()
     table._move(3, 2)  # the blank row, in Qty
     settle(form)
-    key(form, "v", state=0x4)  # whole rows: from Item, not from Qty
+    key(form, "v", state=CTRL)  # whole rows: from Item, not from Qty
     assert table.rows[3:] == [["Apples", 1.2, 3, True, "M", None], ["Pears", 0.95, 2, None, None, None]]
     form.root.clipboard_clear()
     form.root.clipboard_append("Apples")
     table.current = (0, "Price")
-    key(form, "v", state=0x4)  # refused: cellrefused says why (no message of the table's own)
+    key(form, "v", state=CTRL)  # refused: cellrefused says why (no message of the table's own)
     assert said == [(0, 1, "Apples", "Price: 'Apples' isn't a number")] and table[0, "Price"] == 1.2
 
 
@@ -690,7 +692,7 @@ def test_cellvalidate_refuses_what_the_program_wont_have(make_form):
     table.current = (0, "Qty")
     form.root.clipboard_clear()
     form.root.clipboard_append("4\n-1")
-    key(form, "v", state=0x4)  # a paste: every cell checked first, so nothing changes
+    key(form, "v", state=CTRL)  # a paste: every cell checked first, so nothing changes
     assert table["Qty"][:2] == [5, 2] and said[-1] == "Qty can't be less than 0"
     with pytest.raises(ValueError, match="row 1: Qty can't be less than 0"):
         table.paste("4\n-1")  # (from code: the ValueError)
@@ -792,9 +794,9 @@ def test_undo_and_redo_the_users_changes(make_form):
     key(form, "Return")  # an edit...
     assert table[0, "Price"] == 9 and table.can_undo
     events.clear()
-    key(form, "z", state=0x4)  # ...taken back with Ctrl+Z
+    key(form, "z", state=CTRL)  # ...taken back with Ctrl+Z
     assert table[0, "Price"] == 1.2 and events == [("change", 0, 1)] and table.current == (0, 1)
-    key(form, "y", state=0x4)  # and made again (Ctrl+Y; Ctrl+Shift+Z too)
+    key(form, "y", state=CTRL)  # and made again (Ctrl+Y; Ctrl+Shift+Z too)
     assert table[0, "Price"] == 9 and not table.can_redo
     table[1, "Price"] = 5  # code's changes aren't steps
     table.undo()
@@ -818,7 +820,7 @@ def test_undo_and_redo_the_users_changes(make_form):
     key(form, "Delete")  # two rows deleted...
     assert len(table.rows) == 2
     events.clear()
-    key(form, "z", state=0x5)  # (Ctrl+Shift+Z is redo: nothing to redo yet)
+    key(form, "z", state=CTRL | 0x1)  # (Ctrl+Shift+Z is redo: nothing to redo yet)
     assert len(table.rows) == 2
     table.undo()  # ...put back where they were, each cell a cellchange (totals and the like follow)
     assert table["Item"][:2] == gone and len(events) == 2 * 6

@@ -5,6 +5,7 @@ import types
 
 import pytest
 
+from readymade import menus
 from readymade.ide.codeview import CodeView
 
 pytestmark = pytest.mark.usefixtures("display")
@@ -144,7 +145,7 @@ def test_toggle_comment_on_mixed_and_blank_lines(code):
     code.text.mark_set("insert", "3.2")
     code.toggle_comment()  # no selection: the current line
     assert code.get_source().splitlines()[2] == "# b = 2"
-    assert "<Control-Key-slash>" in code.text.bind()
+    assert code.text.bind(menus.shortcut_sequence("Ctrl+/"))
 
 
 def type_text(code, text):

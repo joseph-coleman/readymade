@@ -9,7 +9,7 @@ from tkinter import messagebox
 
 import pytest
 
-from readymade import formfile, usersettings
+from readymade import formfile, menus, package, usersettings
 from readymade.form import FORM
 from readymade.ide.editors import MULTIPLE
 
@@ -305,7 +305,8 @@ def test_flat_and_appearance_remake_the_control(app):
     form.set_property("Button1", "flat", "True")  # a toolbar's button: another kind of widget, made again
     assert form.surface.controls["Button1"].widget.winfo_class() == "TButton"
     form.set_property("CheckBox1", "appearance", "button")
-    assert form.surface.controls["CheckBox1"].widget.winfo_class() == "Checkbutton"  # (not flat: Tk's own, on Linux)
+    mac = app.root.tk.call("tk", "windowingsystem") == "aqua"  # (there a button look is always ttk's)
+    assert form.surface.controls["CheckBox1"].widget.winfo_class() == ("TCheckbutton" if mac else "Checkbutton")
     form.set_property("CheckBox1", "flat", "True")
     widget = form.surface.controls["CheckBox1"].widget
     assert widget.winfo_class() == "TCheckbutton" and str(widget.cget("style")).endswith("Preview.Toolbutton")
@@ -1043,7 +1044,7 @@ def test_make_exe_installs_pyinstaller_then_builds(app, tmp_path):
                                               ["-m", "readymade.notices"]]
     assert "pyinstaller" in calls[1]
     assert "--- Installing pyinstaller ---" in output and "INFO: Build complete!" in output
-    assert (f"--- Done: {app.project.folder / 'dist' / 'hello'}, with its license notices in LICENSES.txt ---"
+    assert (f"--- Done: {package.exe_path(app.project)}, with its license notices in LICENSES.txt ---"
             in output)
     assert calls[3].split()[2:] == [str(app.project.folder / "dist" / "LICENSES.txt"), "hello"]
     assert (app.project.folder / "build" / "readymade" / "_readymade_launcher.py").exists()
@@ -1248,7 +1249,7 @@ def test_the_formatting_dialog(app):
 
 
 def test_format_document_has_its_shortcut(app):
-    assert app.root.bind("<Alt-KeyPress-F>")
+    assert app.root.bind(menus.bound_sequence("Shift+Alt+F"))
 
 
 needs_jedi = pytest.mark.skipif(not __import__("readymade.ide.assist", fromlist=["AVAILABLE"]).AVAILABLE,

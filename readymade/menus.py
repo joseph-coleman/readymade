@@ -133,13 +133,22 @@ def mac_key(keycode):
     return next((key for key, number in _MAC_KEYCODES.items() if number == code), "")
 
 
+def bound_sequence(shortcut, platform=sys.platform):
+    """The Tk event sequence bind_shortcut() binds for a shortcut: its own, but on a Mac one for
+    all those with Alt and a key that types (told apart by the key's place)."""
+    modifiers, key = split_shortcut(shortcut)
+    by_place = _on_mac(platform) and "Alt" in modifiers and key in _MAC_KEYCODES
+    return "<Option-KeyPress>" if by_place else shortcut_sequence(shortcut, platform)
+
+
 def bind_shortcut(widget, shortcut, callback, platform=sys.platform):
     """Run callback(event) when shortcut is pressed in widget (for a window: anywhere in it).
     Raises ValueError if it isn't a shortcut, or can't work as one."""
     modifiers, key = split_shortcut(shortcut)
     _check(modifiers, key)
-    if not (_on_mac(platform) and "Alt" in modifiers and key in _MAC_KEYCODES):
-        widget.bind(shortcut_sequence(shortcut, platform), callback, add="+")
+    sequence = bound_sequence(shortcut, platform)
+    if sequence != "<Option-KeyPress>":
+        widget.bind(sequence, callback, add="+")
         return
     wanted = sum(_MAC_MASKS[m] for m in modifiers)
 
@@ -148,7 +157,7 @@ def bind_shortcut(widget, shortcut, callback, platform=sys.platform):
             return callback(e)
         return None
 
-    widget.bind("<Option-KeyPress>", check, add="+")
+    widget.bind(sequence, check, add="+")
 
 
 def accelerator(shortcut, platform=sys.platform):

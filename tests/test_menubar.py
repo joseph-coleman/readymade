@@ -65,7 +65,7 @@ def test_the_menus_and_keys_are_made_from_it(tmp_path):
         assert file_menu.entrycget(2, "label") == "Save All"
         assert file_menu.entrycget(2, "accelerator") == menus.accelerator("Ctrl+S")
         for key in menubar.bound_keys():  # each bound on the window, and not also in the code
-            assert root.bind(menus.shortcut_sequence(key))
+            assert root.bind(menus.bound_sequence(key))
             assert menus.shortcut_sequence(key) not in app.form.code.text.bind()
 
         def states(menu):
