@@ -38,7 +38,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import data as sql
-from readymade import keys
+from readymade import frames, keys
 from readymade.appearance import CHECK_MARK, check_color
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
@@ -1278,6 +1278,9 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     columns' changes too (a column added, renamed...). changed and changes() say what's changed
     since, and revert() takes it all back.
 
+    to_pandas() gives its rows as a pandas DataFrame, update_pandas() puts one's changes back
+    into the rows they came from, and from_pandas() replaces the rows with a DataFrame's.
+
     The columns share its width out (none narrower than its header), and scroll sideways when
     they don't fit. autosize_columns() fits some or all to what they hold, and widths sets
     them; those keep their widths, and the others share what's left."""
@@ -1311,6 +1314,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._undone, self._redone = [], []  # steps: lists of ("cell", row, column, old, new), ("add"/"delete", row, index)
         self._recording = None  # the step being recorded (a user's change under way)
         self._row_colors = {}  # id(row) -> (row, backcolor, forecolor)
+        self._row_labels = {}  # id(row) -> (row, its number in a DataFrame's index), once to_pandas() gave it one
+        self._next_label = 0
         self._unchecked = 0  # inside unchecked(): code's changes not checked against the rules
         self._touched = {}  # id(row) -> row: rows the user changed, their rules not yet checked (rowinvalid)
         self._filter = None  # filter(row): the rows shown (None: all)
@@ -2153,6 +2158,195 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         """What a column's found by, from before to now: its database column, or (the program's
         own) its name."""
         return origin.lower() if isinstance(origin, str) else ("own", kind.name) if origin is sql.OWN else id(kind)
+
+    # ----- pandas -----
+
+    def to_pandas(self, hidden=False):
+        """Its rows as a pandas DataFrame (a copy: pandas 2 or later, installed). Each column's
+        dtype is from its kind: text as string, a number as Float64 (Int64 with decimals 0),
+        money as Float64 too (fast; it's rounded to the cent again on its way back), a check
+        as boolean, a choice as category, a datetime as datetime64, a date or time as Python's
+        own objects. An empty cell is a missing value. A formula's column has its values.
+
+        Hidden columns are left out, unless hidden=True; but the key is always there. The
+        DataFrame's index has a number for each row, its own as long as it's in the table
+        (sorted, or others deleted): update_pandas() finds the rows by the key, or by it."""
+        pandas = frames.need_pandas("to_pandas()")
+        keys = self._key_columns()
+        index = pandas.Index(self._labels(), dtype="int64")
+        columns = {kind.name: frames.series_of(kind, [row[c] for row in self._data], index)
+                   for c, kind in enumerate(self._kinds) if hidden or not kind.hidden or c in keys}
+        return pandas.DataFrame(columns, index=index)
+
+    def from_pandas(self, df, columns="schema"):
+        """Replace all the rows with a pandas DataFrame's. (To change some of them, or keep
+        the others, it's update_pandas().)
+
+        columns="schema" makes the columns from the DataFrame's: each one's kind from its dtype
+        (Decimals are money, but floats are numbers: columns["Price"].kind = "money" after).
+        They have no rules, and the rows no longer belong to a database they were loaded from.
+        columns="keep" keeps the columns as they are, rules and all, filling those the
+        DataFrame has (by name or header): the others get their defaults, formulas are worked
+        out, and the DataFrame's other columns are left out.
+
+        An index with a name (a group-by's) is a column too; plain row numbers aren't.
+        ValueError for a value that can't be its column's kind, and DataError for one that
+        breaks a rule (but inside unchecked()): nothing changed."""
+        if columns not in ("schema", "keep"):
+            raise ValueError(f'columns is "schema" (the DataFrame\'s) or "keep" (the table\'s own), not {columns!r}')
+        frames.need_frame(df, "from_pandas()")
+        df, labels = frames.flat(df)
+        if columns == "schema":
+            if not len(df.columns):
+                raise ValueError("the DataFrame has no columns")
+            kinds = [ColumnKind.of(frames.definition_of(name, df.iloc[:, j])) for j, name in enumerate(df.columns)]
+            self._check_names(kinds)
+            places = {c: c for c in range(len(kinds))}
+        else:
+            kinds = self._kinds
+            places, _ = self._frame_columns(df)
+            if not places:
+                raise ValueError(f"the DataFrame has none of {self.name}'s columns "
+                                 f"({', '.join(k.name for k in kinds)}): it has {', '.join(df.columns)}")
+        rows = [[kind.blank() for kind in kinds] for _ in range(len(df))]
+        for c, j in places.items():
+            if kinds[c].formula is None:
+                for row, value in zip(rows, frames.cells_of(kinds[c], df.iloc[:, j], labels)):
+                    row[c] = value
+        if columns == "keep":
+            self._enforce(rows)
+        else:
+            if self._binding is not None:  # (or a save would make the database's columns these)
+                self._binding.close()
+                self._binding = None
+            self._kinds, self._origins = kinds, [None] * len(kinds)
+        self._data = rows
+        self._touched.clear()
+        self._forget()
+        self._row_labels = {}
+        if labels is not None and len(set(labels)) == len(labels):  # (so update_pandas(part of df) finds them)
+            self._row_labels = {id(row): (row, label) for row, label in zip(rows, labels)}
+            self._next_label = max([self._next_label, *(label + 1 for label in labels)])
+        if columns == "schema":
+            self._show_columns()
+        else:
+            self._unsort()
+            self._refresh()
+
+    def update_pandas(self, df):
+        """Change the rows a pandas DataFrame has to its values: some of to_pandas()'s rows and
+        columns, say, worked on. The table's other rows and columns stay as they are, and no
+        row is added or deleted.
+
+            df = self.Items.to_pandas()
+            cars = df.loc[df["Category"] == "car"].copy()
+            cars["Price"] = 0.9 * cars["Price"]
+            self.Items.update_pandas(cars)
+
+        A row is found by the table's key (a column with key set, or its database table's), which
+        the DataFrame must have; with no key, by its number in the index to_pandas() gave it
+        (so keep the index: no reset_index() or merge()). Formula columns are skipped. ValueError
+        for a row or column the table hasn't, or a value that can't be its column's kind, and
+        DataError for one that breaks a rule (but inside unchecked()): nothing changed."""
+        frames.need_frame(df, "update_pandas()")
+        df, labels = frames.flat(df)
+        places, unknown = self._frame_columns(df)
+        if unknown:
+            raise ValueError(f"{self.name} has no column {', '.join(map(repr, unknown))}: leave it out with "
+                             f"df.drop(columns={unknown!r})")
+        keys = self._key_columns()
+        rows = self._frame_rows(df, labels, places, keys)
+        changes = {}  # (row, column) -> its new value
+        for c, j in places.items():
+            if c in keys or self._kinds[c].formula is not None:
+                continue
+            for r, value in zip(rows, frames.cells_of(self._kinds[c], df.iloc[:, j], labels)):
+                if value != self._data[r][c]:
+                    changes[r, c] = value
+        if not changes:
+            return
+        if not self._unchecked:
+            after = list(self._data)
+            for r in {r for r, _ in changes}:
+                after[r] = list(after[r])
+            for (r, c), value in changes.items():
+                after[r][c] = value
+            # (Only what's changed here: a rule broken before, by the user, say, isn't this change's fault.)
+            problems = [problem for problem in self._problems_in(after, sorted({r for r, _ in changes}))
+                        if (problem.row, problem.column) in changes]
+            if problems:
+                raise DataError(self.name, problems)
+        for (r, c), value in changes.items():
+            self._data[r][c] = value
+        self._refresh()
+
+    def _labels(self):
+        """Each row's number in a DataFrame's index: its own while it's in the table, and never
+        another's after, so an old DataFrame can't change the wrong row. (from_pandas() rows have
+        their DataFrame's numbers.)"""
+        labels = {}  # (made again, so rows gone are let go)
+        for row in self._data:
+            if id(row) in self._row_labels:
+                labels[id(row)] = self._row_labels[id(row)]
+            else:
+                labels[id(row)] = (row, self._next_label)  # (holding the row: its id stays its own)
+                self._next_label += 1
+        self._row_labels = labels
+        return [label for _, label in labels.values()]
+
+    def _key_columns(self):
+        """The columns (numbers) that tell its rows apart: those with key set, or else its database
+        table's (a key the database numbers, or rowid)."""
+        keys = [c for c, kind in enumerate(self._kinds) if kind.key]
+        if keys or self._binding is None or self._binding.schema is None:
+            return keys
+        wanted = [key.lower() for key in self._binding.schema.keys]
+        found = [c for c, origin in enumerate(self._origins) if isinstance(origin, str) and origin.lower() in wanted]
+        return found if len(found) == len(wanted) else []
+
+    def _frame_columns(self, df):
+        """({a column's number: its place in df}, the names of df's others)."""
+        places, unknown = {}, []
+        for j, name in enumerate(df.columns):
+            try:
+                c = self._column_at(name)
+            except KeyError:
+                unknown.append(name)
+                continue
+            if c in places:
+                raise ValueError(f"the DataFrame has {self._kinds[c].name} twice")
+            places[c] = j
+        return places, unknown
+
+    def _frame_rows(self, df, labels, places, keys):
+        """The table's row (its number) for each of df's, by key or index label."""
+        missing = [self._kinds[c].name for c in keys if c not in places]
+        if missing:
+            raise ValueError(f"the DataFrame needs {self.name}'s key, {', '.join(missing)}, to find its rows")
+        if not keys and labels is None:
+            raise ValueError(f"{self.name} has no key, so the DataFrame needs the index to_pandas() gave it, "
+                             "to find its rows")
+        by_label = {label: r for r, label in enumerate(self._labels())}
+        by_key = {tuple(row[c] for c in keys): r for r, row in enumerate(self._data)} if keys else {}
+        wanted = list(zip(*(frames.cells_of(self._kinds[c], df.iloc[:, places[c]], labels) for c in keys)))
+        rows, seen = [], set()
+        for i in range(len(df)):
+            label = labels[i] if labels is not None else None
+            if keys and None not in wanted[i]:
+                r = by_key.get(wanted[i])
+                what = f"{', '.join(self._kinds[c].name for c in keys)} {', '.join(map(str, wanted[i]))}"
+            else:
+                r = by_label.get(label)
+                what = f"number {label} (in the DataFrame's index)"
+                if keys and r is not None and None not in [self._data[r][c] for c in keys]:
+                    r = None  # (no key in df: only for a row with none yet, not saved to its database)
+            if r is None:
+                raise ValueError(f"{self.name} has no row {what}")
+            if r in seen:
+                raise ValueError(f"the DataFrame has row {what} twice")
+            seen.add(r)
+            rows.append(r)
+        return rows
 
     # ----- the rules: required, min, max, max_length, unique -----
 

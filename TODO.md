@@ -33,7 +33,7 @@ Ideas and gaps noted along the way, roughly by area.
   - **DataTable follow-ups**:
     - **Data definitions, next**: (done: columns as dicts with defaults, rules, NULL as None, DataError, rowinvalid and cellrefused; SQLite with `load_sql()` and `save_sql()`.) Perhaps a `Field` class in code, for completion (`Field("Qty", "number", min=0)`). Guessing kinds when data comes without definitions (a CSV loaded into a table with no columns: `readymade.data.guess` does it for a query's columns).
     - **SQLite follow-ups**: the designer knowing the database (`database` and `source` properties, "columns from the database" in the Columns dialog, loaded at run time without code); a choice's choices from a foreign key's table; paging for big tables (rows loaded as they're scrolled to); changing a table's key; SQLAlchemy (or another backend) behind the same `load_sql()`/`save_sql()`, for other databases (`readymade.data` keeps the SQLite parts in one place).
-    - **pandas**: `table.to_pandas()` and `table.from_pandas(df)` (the columns' kinds from the DataFrame's dtypes), when pandas is installed. (Not `table.rows = df`: a loop over a DataFrame gives its column names.)
+    - **pandas follow-ups**: (done: `to_pandas()`, `from_pandas()`, `update_pandas()`.) Saying which float columns are money as a DataFrame comes in (today: `columns="keep"`, or the column's `kind` set after); adding rows a DataFrame has and the table hasn't (an "upsert").
     - **Number formats**: thousands' separators for plain numbers, percent (`{"kind": "number", "format": "{:.1%}"}`).
     - **Speed**: a change redraws the whole table (fine at thousands of rows, slow at 100,000): only the rows changed, instead.
     - **A row's problems as a tooltip**, over a row that breaks the rules.

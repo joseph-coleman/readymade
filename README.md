@@ -36,6 +36,7 @@ leave almost no time between having an idea and running the program.
 - **The toolkit is Tkinter**, which comes with Python, so programs need nothing else
   installed. Pillow, if you add it to a project, opens more picture formats and lets
   programs draw on pictures. An Image control can also show a matplotlib chart.
+  A DataTable's rows go to a pandas DataFrame and back.
 
 ```python
 from readymade import Form, msgbox
@@ -59,6 +60,12 @@ installers include it; on Linux it may be a separate package, like `python3-tk`)
 ```
 python -m pip install "readymade[ide]"
 readymade my-first-project
+```
+
+or 
+
+```
+python -m readymade.ide
 ```
 
 `readymade` opens the IDE, creating the project folder if it doesn't exist
@@ -85,6 +92,8 @@ The repository's `examples` folder has projects to open in the IDE (`readymade e
 - **sqlite**: an inventory in an SQLite database: a DataTable's columns made from a table's,
   the user's changes saved back (every row kept, the columns too), and what happens when
   someone else changed a row first.
+- **sales**: a DataTable worked on with pandas: its rows as a DataFrame, some of them changed
+  and put back, and a group-by shown in a second table.
 - **dates**: a planner with a Calendar, DatePickers (one with a time, one that can be empty),
   a TimePicker, and a DataTable with date and time columns.
 - **plot**: a matplotlib chart shown in an Image control, and drawn again as the controls
