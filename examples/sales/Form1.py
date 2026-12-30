@@ -25,6 +25,7 @@ class Form1(Form):
         """Each category's sales, added up by pandas, in the table at the bottom."""
         df = self.Sales.to_pandas()
         totals = df.groupby("Category", observed=True)[["Qty", "Total"]].sum()
+        totals["Share"] = totals["Total"] / totals["Total"].sum()  # (0.527, shown as 52.7%)
         self.Summary.from_pandas(totals, columns="keep")  # (keep: the columns drawn on the form)
 
     def Discount_click(self):

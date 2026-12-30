@@ -32,8 +32,13 @@ def form(tmp_path, monkeypatch):
 
 
 def test_the_summary(form):
-    assert [row.tolist() for row in form.Summary.rows] == [
+    assert [row.tolist()[:3] for row in form.Summary.rows] == [
         ["Car", 11, D("615.95")], ["Boat", 7, D("341.10")], ["Bike", 5, D("211.85")]]
+
+
+def test_shares_are_percents(form):
+    assert sum(form.Summary["Share"]) == pytest.approx(1)
+    assert [form.Summary._tree.set(str(r), "c3") for r in range(3)] == ["52.7%", "29.2%", "18.1%"]
 
 
 def test_ten_percent_off_one_category(form):

@@ -152,7 +152,12 @@
       "columns": [
         "Category : Car | Boat | Bike",
         "Qty : number 0",
-        "Total : money"
+        "Total : money",
+        {
+          "name": "Share",
+          "kind": "number",
+          "format": "{:.1%}"
+        }
       ],
       "cursor": "default",
       "deletable": false,

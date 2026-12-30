@@ -40,7 +40,7 @@ In code, they're Python dicts, the same: `self.Items.columns = [{"name": "Qty", 
 - `name`: what code, CSV files and a database call it; `header`: what's shown, if not that.
 - `kind`: text (the usual), `number`, `money`, `date`, `time`, `datetime`, `check` (a tick),
   or `choice` (`choices`, a list, says it's one); `decimals` for a number or money, `format`
-  for a date or time, `step` for a time's minutes.
+  for how a number, money, date or time shows, `step` for a time's minutes.
 - `readonly`: the user can't edit it (code still can).
 - `hidden`: kept, but not shown. `temporary`: the program's own, for its bookkeeping, never
   saved to a database (see examples/sqlite). Both are written to a CSV file.
@@ -82,6 +82,26 @@ all at once.
 currency sign is fine ($1,234.50). In code, a money value is a Decimal: arithmetic on a Column
 of them takes plain numbers (`items["Price"] * 1.1`), but on its own a Decimal won't mix with a
 float, so the tax rate here is `Decimal("0.08")`.
+
+**Number formats.** A `format` says how a number or money column shows, as Python's
+`str.format` has it, with `{}` for the number and any text around it:
+
+| `format` | Value | Shown |
+|---|---|---|
+| `"{:,}"` | 1234567 | 1,234,567 |
+| `"{:,.2f}"` | 1234.5 | 1,234.50 |
+| `"{:.1%}"` | 0.125 | 12.5% |
+| `"${:,.2f}"` | Decimal("-5.00") | -$5.00 |
+| `"{:,.1f} kg"` | 12 | 12.0 kg |
+
+It's only what's shown. Code, formulas, CSV files, the clipboard and a database have the value
+itself (0.125), and editing a cell shows all its digits. `decimals` is the other way about: it
+rounds the value that's kept, so for percents leave it out (with `decimals` 2, 12.5% is kept
+as 0.13).
+
+In a percent column, typing 12.5 or 12.5% gives 0.125, as in a spreadsheet (so typing 0.125
+gives 0.125%). Code and a paste give the value itself: `self.Items[0, "Margin"] = 0.125`; "12.5%"
+pasted is 0.125 too.
 
 **Widths** aren't part of `columns` (that says what each column holds, not how it looks).
 The columns share the table's width, none narrower than its header, and a scrollbar appears

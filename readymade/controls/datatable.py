@@ -38,7 +38,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import data as sql
-from readymade import frames, keys
+from readymade import frames, keys, numberformats
 from readymade.appearance import CHECK_MARK, check_color
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
@@ -81,7 +81,7 @@ class ColumnKind:
     decimals: int | None = None  # for a number: the places it keeps (None: as it comes); money's (2)
     choices: tuple = ()  # for a choice
     readonly: bool = False  # the user can't edit it (code can)
-    format: str = ISO  # for a date, time or datetime: how it shows (strftime's codes)
+    format: str = ""  # how it shows: a date's, time's or datetime's in strftime's codes, a number's or money's as "{:,.2f}"
     header: str = ""  # what the table shows over it, if not its name
     step: int = 30  # for a time: the minutes between the times dropped down
     required: bool = False  # it can't be empty (a database's NOT NULL)
@@ -147,7 +147,13 @@ class ColumnKind:
         decimals = only("decimals", ("number", "money"))
         if decimals is None and kind == "money":
             decimals = 2
-        format = only("format", tuple(_WHEN_FORMATS)) or _WHEN_FORMATS.get(kind, ISO)
+        format = only("format", ("number", "money", *_WHEN_FORMATS)) or _WHEN_FORMATS.get(kind, "")
+        if format:
+            try:
+                format = (_check_format(format) if kind in _WHEN_FORMATS
+                          else numberformats.check(format, kind, None if decimals is None else int(decimals)))
+            except ValueError as e:
+                raise ValueError(f"{name}: {e}") from None
         step = only("step", ("time",)) or 30
         if not 1 <= int(step) <= 720:
             raise ValueError(f"{name}: step must be from 1 to 720 minutes")
@@ -162,7 +168,7 @@ class ColumnKind:
         column = cls(name, kind, validator=validator, hidden=bool(definition.get("hidden", False)),
                      temporary=bool(definition.get("temporary", False)), formula=formula, decimals=None if decimals is None else int(decimals),
                      choices=tuple(str(c) for c in choices or ()), readonly=bool(definition.get("readonly", False)),
-                     format=_check_format(format), header=str(definition.get("header", "") or ""), step=int(step),
+                     format=format, header=str(definition.get("header", "") or ""), step=int(step),
                      required=bool(definition.get("required", False)) or key,
                      max_length=None if max_length is None else int(max_length),
                      unique=bool(definition.get("unique", False)) or key, key=key)
@@ -210,7 +216,7 @@ class ColumnKind:
     def line(self):
         """How it's written as a line of columns; None if a line can't say it all (rules,
         defaults, a header, a step: then it's a dict)."""
-        if (self.header or self.step != 30 or self.required or self.default is not None or self.min is not None
+        if (self.header or self._number_format or self.step != 30 or self.required or self.default is not None or self.min is not None
                 or self.max is not None or self.max_length is not None or self.unique or self.key
                 or self.validator is not None or self.hidden or self.temporary or self.formula is not None):
             return None
@@ -231,7 +237,7 @@ class ColumnKind:
             value = getattr(self, setting)
             if setting == "decimals" and self.kind == "money" and value == 2:
                 continue
-            if setting == "format" and value == _WHEN_FORMATS.get(self.kind, ISO):
+            if setting == "format" and value == _WHEN_FORMATS.get(self.kind, ""):
                 continue
             if (setting in ("required", "unique") and self.key) or value == getattr(usual, setting):
                 continue
@@ -248,8 +254,29 @@ class ColumnKind:
         """A new cell's value: default, or None (empty)."""
         return self.default
 
+    @property
+    def _number_format(self):
+        """A number's or money's format, "" if it hasn't one (or it's another kind)."""
+        return self.format if self.kind in ("number", "money") else ""
+
+    @property
+    def percent(self):
+        """Whether it's shown as a percent (a number column holding 0.125, shown as 12.5%)."""
+        return numberformats.is_percent(self._number_format)
+
+    def read(self, text):
+        """What the user typed in a cell, as convert() has it; but in a percent column a number
+        is a percent, as in a spreadsheet: 12.5 is 12.5% (0.125), and so 0.125 is 0.125%."""
+        if self.percent and text.strip() and "%" not in text:
+            try:
+                return self.convert(text.strip() + "%")
+            except ValueError:
+                pass  # (not a number: said below, as it was typed)
+        return self.convert(text)
+
     def convert(self, value):
-        """value as this column holds it (None, or "": empty); ValueError if it can't be."""
+        """value as this column holds it (None, or "": empty); ValueError if it can't be. (As
+        code, a CSV file or a paste has it: in a percent column "12.5%" is 0.125, and so is "0.125".)"""
         if value is None or (isinstance(value, str) and not value.strip() and self.kind != "text") or value == "":
             return None
         if self.kind == "text":
@@ -266,6 +293,8 @@ class ColumnKind:
             if match is None:
                 raise ValueError(f"{self.name}: {value!r} isn't one of {', '.join(self.choices)}")
             return match
+        if self._number_format and isinstance(value, str):
+            value = numberformats.bare(self.format, value) or value
         if self.kind == "money":
             return self._money(value)
         if self.kind in _WHEN_FORMATS:
@@ -305,7 +334,8 @@ class ColumnKind:
         if isinstance(value, str):
             text = value.strip().replace(",", "")  # (1,234.5)
             try:
-                value = int(text) if _WHOLE.match(text) else float(text)
+                value = (numberformats.from_percent(text) if self.percent and text.endswith("%")
+                         else int(text) if _WHOLE.match(text) else float(text))
             except ValueError:
                 raise ValueError(f"{self.name}: {value!r} isn't a number") from None
         elif not isinstance(value, (int, float)):
@@ -323,6 +353,8 @@ class ColumnKind:
             return ""
         if self.kind == "check":
             return CHECK_MARK if value else ""
+        if self._number_format:
+            return numberformats.show(self.format, value)
         if self.kind == "number" and self.decimals is not None:
             return f"{value:.{self.decimals}f}"
         if self.kind == "money":
@@ -331,9 +363,16 @@ class ColumnKind:
             return show(value, self.format)
         return str(value)
 
+    def editing(self, value):
+        """A value as its cell's editor starts with it: as shown, but a number with a format as
+        it is, every digit (a percent's as a percent), so Enter with nothing changed changes nothing."""
+        if value is None or not self._number_format:
+            return self.show(value)
+        return numberformats.as_percent(value) if self.percent else self.text(value)
+
     def text(self, value):
         """A value as text for a CSV file or the clipboard ("" when it's empty): numbers with
-        their decimals (money without its thousands' commas), a check as True or False, dates
+        their decimals (no format, and money without its thousands' commas), a check as True or False, dates
         and times as ISO has them (which convert() reads back)."""
         if value is None:
             return ""
@@ -344,8 +383,8 @@ class ColumnKind:
                 return value.isoformat()
             spec = "seconds" if value.second else "minutes"
             return value.isoformat(timespec=spec) if self.kind == "time" else value.isoformat(" ", spec)
-        if self.kind == "number":
-            return self.show(value)
+        if self.kind == "number" and self.decimals is not None:
+            return f"{value:.{self.decimals}f}"
         return str(bool(value)) if self.kind == "check" else str(value)
 
     def sort_key(self, value):
@@ -1266,7 +1305,9 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     A column can be worked out by a formula (columns["Total"].formula = lambda row: row["Price"]
     * row["Qty"]; or lambda table: ... for the whole column), kept up to date as the rest
-    change. filter shows only the rows it's True for; find() goes through the cells matching
+    change. A number's or money's format says how it shows ({"kind": "number", "format": "{:,}"}
+    1,234,567; "{:.1%}" 12.5%, for 0.125; "${:,.2f}"), its value as it was; in a percent column,
+    12.5 typed is 12.5%. filter shows only the rows it's True for; find() goes through the cells matching
     some text; a column can be hidden (columns["Id"].hidden = True).
 
     Ctrl+Z takes back the user's last change, and Ctrl+Y (or Ctrl+Shift+Z) makes it again: undo()
@@ -1546,13 +1587,21 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         as a dict is (ValueError, nothing changed, if it can't be)."""
         settings = self._kinds[index].definition()
         if setting == "kind":  # (a new kind keeps what still fits it: no choices for a number)
-            fits = {**{k: set() for k in _KINDS}, "choice": {"choices"}, "number": {"decimals", "min", "max"},
-                    "money": {"min", "max"}, "date": {"format", "min", "max"},  # (money: its own 2 places)
+            fits = {**{k: set() for k in _KINDS}, "choice": {"choices"}, "number": {"decimals", "format", "min", "max"},
+                    "money": {"format", "min", "max"}, "date": {"format", "min", "max"},  # (money: its own 2 places)
                     "time": {"format", "step", "min", "max"}, "datetime": {"format", "min", "max"},
                     "text": {"max_length"}}
             for only in ("choices", "decimals", "format", "step", "max_length", "min", "max"):
                 if only not in fits.get(value, set()):
                     settings.pop(only, None)
+            old = self._kinds[index].kind
+            if (old in _WHEN_FORMATS) != (value in _WHEN_FORMATS):  # (a date's format is no number's)
+                settings.pop("format", None)
+            elif value in ("number", "money") and "format" in settings:  # (nor a percent money's)
+                try:
+                    numberformats.check(settings["format"], value, settings.get("decimals"))
+                except ValueError:
+                    del settings["format"]
         if value is None or (setting == "choices" and not value):
             settings.pop(setting, None)
         else:
@@ -2906,7 +2955,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 add="+")
         else:
             editor = self._text_editor(kind)
-            editor.insert(0, typed if typed is not None else kind.show(current) if row < len(self._data) else "")
+            editor.insert(0, typed if typed is not None else kind.editing(current) if row < len(self._data) else "")
             editor.icursor("end")
         style_font = ttk.Style(self._tree).lookup(self._tree.cget("style") or "Treeview", "font")
         try:
@@ -3054,7 +3103,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             self._cancel()  # (nothing typed in the new row: no row made)
         else:
             try:
-                value = kind.convert(text)
+                value = kind.read(text)
                 refused = self._refusal(row, column, value)
             except ValueError as e:
                 value, refused = text, str(e)
@@ -3078,7 +3127,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         returns False, or a message saying why."""
         answer = self._raise("cellvalidate", row, column, value)
         if answer is False:
-            return f"{self._kinds[column].label}: {self._kinds[column].text(value)} isn't allowed"
+            kind = self._kinds[column]
+            return f"{kind.label}: {kind.show(value) if kind.format else kind.text(value)} isn't allowed"
         if isinstance(answer, str) and answer:
             return answer
         return None

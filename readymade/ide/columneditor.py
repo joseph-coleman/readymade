@@ -1,13 +1,14 @@
 """The DataTable's Columns dialog: each column's definition, chosen rather than typed.
 
 The columns are listed on the left; the chosen one's settings are on the right, those that
-fit its kind (decimals for a number, a format for a date, choices for a choice...). Each is
+fit its kind (decimals and a format for a number, choices for a choice, and so on). Each is
 checked as it's typed, as a dict of settings is (ColumnKind.from_dict). OK gives the columns
 back as the Properties panel's list does: a line for a simple one, else its dict as JSON.
 """
 
 from __future__ import annotations
 
+import datetime
 import json
 import tkinter as tk
 from tkinter import ttk
@@ -19,8 +20,8 @@ from readymade.ide.dialog import Dialog
 # The settings shown for each kind (the others are hidden), beyond those every kind has.
 FITS = {
     "text": ("max_length",),
-    "number": ("decimals", "min", "max"),
-    "money": ("decimals", "min", "max"),
+    "number": ("decimals", "format", "min", "max"),
+    "money": ("decimals", "format", "min", "max"),
     "date": ("format", "min", "max"),
     "time": ("format", "step", "min", "max"),
     "datetime": ("format", "min", "max"),
@@ -37,7 +38,7 @@ def _fields_of(kind):
     usual_decimals = kind.decimals is None or (kind.kind == "money" and kind.decimals == 2)
     fields = {"name": kind.name, "header": kind.header, "kind": kind.kind,
               "decimals": "" if usual_decimals else str(kind.decimals),
-              "format": "" if kind.format == FORMATS.get(kind.kind, kind.format) else kind.format,
+              "format": "" if kind.format == FORMATS.get(kind.kind, "") else kind.format,
               "step": "" if kind.step == 30 else str(kind.step),
               "max_length": "" if kind.max_length is None else str(kind.max_length),
               "choices": "\n".join(kind.choices)}
@@ -84,7 +85,7 @@ def definition_of(fields):
 
 def line_of(kind):
     """A column as the Properties panel's list has it: a line, or its definition as JSON."""
-    return kind.line() or json.dumps(kind.definition())
+    return kind.line() or json.dumps(kind.definition(), ensure_ascii=False)  # (a \u20ac readable in the list)
 
 
 class ColumnsEditor(Dialog):
@@ -117,7 +118,7 @@ class ColumnsEditor(Dialog):
                                                 ("max_length", "Most characters"), ("min", "Least"),
                                                 ("max", "Most"), ("default", "Default (new rows)"))):
             text = ttk.Label(fields, text=label)
-            text.grid(row=row, column=0, sticky="nw", pady=2, padx=(0, 6))
+            text.grid(row=2 * row, column=0, sticky="nw", pady=2, padx=(0, 6))
             if setting == "choices":
                 field = self.choices = tk.Text(fields, width=24, height=4, undo=True)
                 field.bind("<<Modified>>", lambda e: self._choices_changed())
@@ -134,21 +135,24 @@ class ColumnsEditor(Dialog):
                 else:
                     field = ttk.Entry(fields, textvariable=var, width=28)
                 var.trace_add("write", lambda *_, s=setting: self._changed(s))
-            field.grid(row=row, column=1, sticky="ew", pady=2)
+            field.grid(row=2 * row, column=1, sticky="ew", pady=2)
             self.rows[setting] = (text, field)
+            if setting == "format":  # (what it looks like, under it)
+                self.sample = ttk.Label(fields, style="Note.TLabel")
+                self.sample.grid(row=2 * row + 1, column=1, sticky="w")
         flags = ttk.Frame(fields)
-        flags.grid(row=20, column=1, sticky="w", pady=(4, 0))
+        flags.grid(row=30, column=1, sticky="w", pady=(4, 0))
         for i, flag in enumerate(FLAGS):
             var = self.vars[flag] = tk.BooleanVar(self)
             ttk.Checkbutton(flags, text=flag.capitalize(), variable=var).grid(row=i // 3, column=i % 3, sticky="w",
                                                                               padx=(0, 8))
             var.trace_add("write", lambda *_, s=flag: self._changed(s))
         self.problem = ttk.Label(fields, foreground="#b00020", wraplength=300, justify="left")
-        self.problem.grid(row=21, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.problem.grid(row=31, column=0, columnspan=2, sticky="w", pady=(6, 0))
         self.note = ttk.Label(fields, style="Note.TLabel", wraplength=300, justify="left",
                               text="A formula or validator (a function) is set in code, in Form_load: "
                                    "self.Items.columns[\"Total\"].formula = lambda row: ...")
-        self.note.grid(row=22, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.note.grid(row=32, column=0, columnspan=2, sticky="w", pady=(6, 0))
 
         buttons = ttk.Frame(body, padding=(8, 8, 0, 0))
         buttons.grid(row=2, column=0, sticky="w")
@@ -294,7 +298,14 @@ class ColumnsEditor(Dialog):
         self.format_field.configure(values={"date": ("%Y-%m-%d", "%m/%d/%Y", "%d/%m/%Y", "%-d %b %Y", "%a %-d %b %Y"),
                                             "time": ("%-I:%M %p", "%H:%M", "%-I:%M:%S %p"),
                                             "datetime": ("%Y-%m-%d %-I:%M %p", "%Y-%m-%d %H:%M",
-                                                         "%m/%d/%Y %-I:%M %p")}.get(kind, ()))
+                                                         "%m/%d/%Y %-I:%M %p"),
+                                            "number": ("{:,}", "{:,.0f}", "{:,.2f}", "{:.0%}", "{:.1%}"),
+                                            "money": ("${:,.2f}", "\u20ac{:,.2f}", "\u00a3{:,.2f}", "\u00a5{:,.0f}")
+                                            }.get(kind, ()))
+        if "format" in FITS[kind]:
+            self.sample.grid()
+        else:
+            self.sample.grid_remove()
         choices = [line.strip() for line in self.columns[at]["choices"].splitlines() if line.strip()] if at is not None else []
         self.default_field.configure(values={"check": ("", "True", "False"), "choice": ("", *choices)}.get(kind, ()))
 
@@ -318,6 +329,17 @@ class ColumnsEditor(Dialog):
     def _say_problem(self):
         at = self.chosen()
         self.problem.configure(text=self._problem(at) if at is not None else "")
+        self.sample.configure(text=self._sample(at) if at is not None else "")
+
+    def _sample(self, i):
+        """How column i's values look, for one that has a format ("" if it's wrong)."""
+        try:
+            kind = ColumnKind.from_dict(definition_of(self.columns[i]))
+        except ValueError:
+            return ""
+        example = {"number": 0.125 if kind.percent and kind.decimals is None else 1 if kind.percent else 1234.5,
+                   "money": 1234.5, **dict.fromkeys(FORMATS, datetime.datetime(2026, 10, 14, 21, 30))}.get(kind.kind)
+        return "" if example is None else f"Shown as {kind.show(kind.convert(example))}"
 
     def ok(self):
         """Check every column, then give them to the DataTable."""

@@ -46,7 +46,7 @@ def test_columns_are_chosen_not_typed(app):
 
     choose(dialog, 1)  # Price: its settings, those that fit money
     assert (dialog.vars["kind"].get(), dialog.vars["min"].get(), dialog.vars["required"].get()) == ("money", "0.00", True)
-    assert shown(dialog, "decimals") and shown(dialog, "min") and not shown(dialog, "choices") and not shown(dialog, "format")
+    assert shown(dialog, "decimals") and shown(dialog, "min") and not shown(dialog, "choices") and shown(dialog, "format")
     dialog.vars["max"].set("-1")  # checked as it's typed
     assert "min can't be more than max" in dialog.problem.cget("text")
     assert dialog.list.item("1", "values")[1].endswith("(!)")

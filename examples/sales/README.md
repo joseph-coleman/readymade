@@ -37,11 +37,12 @@ self.Sales.update_pandas(chosen)
 
 ```python
 totals = df.groupby("Category", observed=True)[["Qty", "Total"]].sum()
+totals["Share"] = totals["Total"] / totals["Total"].sum()
 self.Summary.from_pandas(totals, columns="keep")
 ```
 
 - `from_pandas()` replaces every row. `columns="keep"` fills the columns drawn on the form, so
-  Total is shown as money. Without it, the columns are made from the DataFrame's, for data you
+  Total is shown as money and Share as a percent (its `format` is `{:.1%}`). Without it, the columns are made from the DataFrame's, for data you
   don't know beforehand: `self.Table.from_pandas(pd.read_csv("any.csv"))`.
 - The group-by's categories are its index. An index with a name becomes a column; plain row
   numbers don't.
