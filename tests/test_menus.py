@@ -132,7 +132,7 @@ def test_menus_at_runtime(tmp_path):
 
         # Shortcuts work anywhere in the form.
         form.root.focus_force()
-        for sequence in ("<Control-KeyPress-o>", "<Control-KeyPress-Z>"):
+        for sequence in (menus.shortcut_sequence("Ctrl+O"), menus.shortcut_sequence("Ctrl+Shift+Z")):
             form.root.event_generate(sequence)
         end = time.time() + 1
         while len(calls) < 4 and time.time() < end:
