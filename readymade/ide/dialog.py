@@ -71,7 +71,9 @@ class Dialog(tk.Toplevel):
     def center_on(self, widget):
         """Place the dialog over the middle of widget (the IDE's window, say)."""
         self.update_idletasks()
-        x = widget.winfo_rootx() + (widget.winfo_width() - self.winfo_reqwidth()) // 2
+        window = widget.winfo_toplevel()
+        border = window.winfo_rootx() - window.winfo_x()  # (Windows' is outside what Tk measures; geometry() counts it)
+        x = widget.winfo_rootx() - border + (widget.winfo_width() - self.winfo_reqwidth()) // 2
         y = widget.winfo_rooty() + (widget.winfo_height() - self.winfo_reqheight()) // 3
         self.geometry(f"+{max(x, 0)}+{max(y, 0)}")
 

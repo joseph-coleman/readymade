@@ -185,7 +185,8 @@ def test_async_errors_are_reported_like_other_handler_errors(tmp_path, forms_mad
     pump(1, until=lambda: not form._tasks)
     err = capsys.readouterr().err
     assert "Traceback (most recent call last):" in err and "ZeroDivisionError" in err
-    assert f'File "{__file__}"' in err  # so the IDE can show the line
+    # So the IDE can show the line. (In any case: on Windows, D: and d: are the same drive.)
+    assert os.path.normcase(f'File "{__file__}"') in os.path.normcase(err)
 
 
 def test_in_thread(tmp_path, forms_made):

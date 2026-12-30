@@ -190,7 +190,7 @@ class ColumnsEditor(Dialog):
         self._fit_to_kind(kind)
         self.problem.configure(text=said)
         self.minsize(width, height)
-        x = over.winfo_rootx() + (over.winfo_width() - width) // 2
+        x = over.winfo_x() + (over.winfo_width() - width) // 2  # (winfo_x: both windows' borders counted, on Windows)
         y = over.winfo_rooty() + (over.winfo_height() - height) // 3
         self.geometry(f"{width}x{height}+{max(x, 0)}+{max(y, 0)}")
 

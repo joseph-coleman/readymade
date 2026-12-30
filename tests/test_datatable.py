@@ -355,6 +355,11 @@ def test_a_choices_list_from_the_keyboard(make_form):
     in_list("Up")
     in_list("Escape")  # never mind: no change, nothing left open
     assert table[1, "Size"] is None and table._editor is None and not call("grab", "current")
+    key(form, "Return")  # (and when Tk gives the keyboard back to the editor, not the table, as on Windows)
+    call("set", f"ttk::Grab({table._editor}.popdown)", ("", f"focus -force {table._editor}"))
+    in_list("Escape")
+    assert table[1, "Size"] is None and table._editor is None and not call("grab", "current")
+    assert str(call("focus")) == str(table._tree)
     key(form, "Down")
     assert table.current == (2, 4)
     key(form, "Return")

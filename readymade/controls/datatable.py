@@ -1366,6 +1366,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._sized = set()  # the columns whose widths are someone's (dragged, set, autosized); the rest share
         self._choice_keyed = False  # a choice's list was answered with Enter (so: down a row)
         self._noted_enter = None  # the Tcl command that notes it
+        self._noted_escape = None  # and the one for Esc in the list
         frame = tk.Frame(parent)
         self._tree = ttk.Treeview(frame, show="headings", selectmode="extended", takefocus=1)
         look = "Preview." if self.design else ""
@@ -3057,7 +3058,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         return editor
 
     def _listen_for_enter(self, editor):
-        """Note Enter in a choice's list (Tk's own, which a click chooses in too)."""
+        """Note Enter in a choice's list (Tk's own, which a click chooses in too), and Esc."""
         try:
             popdown = editor.tk.call("ttk::combobox::PopdownWindow", editor)  # (made now if need be)
             if self._noted_enter is None:  # (one Tcl command, for every edit's list)
@@ -3065,8 +3066,17 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             noted = self._noted_enter
             for key in ("<KeyPress-Return>", "<KeyPress-KP_Enter>"):
                 editor.tk.call("bind", f"{popdown}.f.l", key, f"+{noted}")
+            # Esc ends the edit, once Tk has closed the list. (Tk gives the keyboard back to what
+            # had it as the list opened: the table, or on Windows this editor, which would stay open.)
+            if self._noted_escape is None:
+                self._noted_escape = self._tree.register(lambda: self._tree.after_idle(self._escape_choice))
+            editor.tk.call("bind", f"{popdown}.f.l", "<KeyPress-Escape>", f"+{self._noted_escape}")
         except tk.TclError:  # (another Tk's list: Enter chooses and stays)
             pass
+
+    def _escape_choice(self):
+        if isinstance(self._editor, ttk.Combobox):
+            self._cancel()
 
     def _post(self, editor):
         """Open a choice's list. (Not a generated <Down>: key events go to the focus, which may
