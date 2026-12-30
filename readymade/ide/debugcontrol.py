@@ -207,7 +207,8 @@ class DebugControl(Part):
 
     def go_to_breakpoint(self, file, line):
         """The Breakpoints tab's choice: show its line."""
-        self.open_breakpoint(file, line)
+        with self.app.navigation.jump():
+            self.open_breakpoint(file, line)
 
     def switch_breakpoint(self, file, line):
         """Switch a breakpoint off (it stays, hollow, but doesn't stop the program) or back on."""

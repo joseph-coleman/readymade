@@ -1590,3 +1590,65 @@ def test_help_beside_the_completion_list(app):
     panel = completions.panel
     code.text.event_generate("<Escape>")
     assert not completions.is_open() and not panel.winfo_exists() and completions.topic is None
+
+
+@needs_jedi
+def test_back_and_forward(app):
+    form = form_with_code(app, "from readymade import Form\n\n\nclass Form1(Form):\n"
+                               "    def Button1_click(self):\n        self.Label1.text = self.greeting()\n\n"
+                               "    def greeting(self):\n        return 'hi'\n")
+    text, go = form.code.text, app.navigation
+
+    def press(shortcut):
+        app.root.update()
+        app.root.focus_get().event_generate(menus.bound_sequence(shortcut))
+        app.root.update()
+
+    back, forward = ("Ctrl+[", "Ctrl+]") if sys.platform == "darwin" else ("Alt+Left", "Alt+Right")
+    app.root.focus_force()
+    text.focus_force()
+    text.mark_set("insert", "6.35")
+    app.go_to_definition()  # self.greeting: in the same file
+    assert text.index("insert") == "8.8"
+    press(back)
+    assert text.index("insert") == "6.35"  # (the arrow didn't move the cursor too)
+    press(forward)
+    assert text.index("insert") == "8.8"
+    press(back)
+    app.go_to_definition(form, f"1.{len('from readymade import ') + 1}")  # Form, in readymade, by Ctrl+click
+    viewer = app.current_editor()
+    assert viewer.read_only and not go.ahead
+    app.close_document(viewer)
+    text.insert("1.0", "# a line more\n# and another\n")
+    app.go_to_definition(form, "8.14")  # self.Label1: in the designer
+    assert form.showing_design() and [p.line for p in go.behind] == [1, 8]
+    form.surface.canvas.focus_force()
+    before = form.design.control("Label1")["left"]
+    press(back)
+    assert not form.showing_design() and text.index("insert") == "8.14"
+    press(back)
+    assert text.index("insert") == "3.23"  # the import, which has moved down
+    press(back)
+    assert text.index("insert") == "3.23" and not go.behind  # nowhere further
+    press(forward)
+    press(forward)
+    assert form.showing_design() and form.design.control("Label1")["left"] == before  # (the arrow didn't move it)
+
+
+def test_back_opens_a_closed_file_and_skips_one_thats_gone(app):
+    for name in ("tools", "extra"):
+        app.project.add_module(name)
+        (app.project.folder / f"{name}.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
+    app.form.show_code()
+    app.go_to_problem(app.project.folder / "tools.py", 2, 0)
+    app.go_to_problem(app.project.folder / "extra.py", 3, 0)
+    app.go_to_problem(app.form.code_path if app.form else app.project.folder / "Form1.py", 1, 0)
+    tools, extra = (next(e for e in app.editors if e.name == name) for name in ("tools", "extra"))
+    app.close_document(tools)
+    app.close_document(extra)
+    (app.project.folder / "extra.py").unlink()
+    app.navigation.back()
+    assert app.current_editor().name == "tools" and app.current_editor() is not tools
+    assert app.current_editor().code.text.index("insert") == "2.0"
+    app.navigation.forward()
+    assert app.current_editor().name == "Form1"

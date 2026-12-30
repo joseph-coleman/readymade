@@ -25,6 +25,8 @@ MAC = sys.platform == "darwin"
 # (also VS Code's). Find Next is F3, and on a Mac ⌘G, its usual (F3 works there too).
 REPLACE_KEY = "Ctrl+Alt+F" if MAC else "Ctrl+H"
 FIND_NEXT, FIND_PREVIOUS = ("Ctrl+G", "Ctrl+Shift+G") if MAC else ("F3", "Shift+F3")
+# Back and Forward, as browsers have them on each system (a Mac's Option+arrows move by words).
+BACK, FORWARD = ("Ctrl+[", "Ctrl+]") if MAC else ("Alt+Left", "Alt+Right")
 REDO = "Ctrl+Shift+Z" if MAC else "Ctrl+Y"  # each system's usual (both work everywhere)
 # Step Into is F11, as in VS Code; macOS takes F11 for Show Desktop, so a Mac's menu shows
 # ⌘F11 (both work everywhere, and F11 does on a Mac with that system shortcut turned off).
@@ -147,6 +149,8 @@ MENUS = (
              enabled=lambda app: _editing(app)[0] is not None and not _editing(app)[1]),
         Item("Format Document", lambda app: app.format_document(), "Shift+Alt+F"),
         Item("Go to Definition", lambda app: app.go_to_definition(), "F12"),
+        Item("Back", lambda app: app.navigation.back(), BACK, enabled=lambda app: bool(app.navigation.behind)),
+        Item("Forward", lambda app: app.navigation.forward(), FORWARD, enabled=lambda app: bool(app.navigation.ahead)),
     )),
     Menu("Format", (  # VB's, for the selected controls of the form being designed
         Menu("Align", (
@@ -277,6 +281,9 @@ def build(app, table=MENUS):
     menus.defer_commands(menubar)  # or dialogs opened from it freeze on macOS
     for key, (item, *_) in bound_keys(table).items():  # (a key used twice fails the tests)
         menus.bind_shortcut(root, key, lambda e, i=item: _key_pressed(app, i))
+    if not MAC:  # (or the code's cursor moves too, as for the arrow alone)
+        for key in (BACK, FORWARD):
+            root.bind_class("Text", menus.shortcut_sequence(key), lambda e: None)
     root.configure(menu=menubar)
     return menubar
 

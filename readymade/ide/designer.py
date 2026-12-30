@@ -81,6 +81,10 @@ class DesignSurface(tk.Frame):
             for modifiers, step, resize in (("", GRID, False), (ctrl, 1, False), ("Shift-", GRID, True), (ctrl + "Shift-", 1, True)):
                 self.canvas.bind(f"<{modifiers}{key}>", lambda e, x=dx * step, y=dy * step, r=resize: self._arrow(x, y, r))
 
+        if menus.tk_modifier("Alt") == "Alt":  # Alt+Left and Alt+Right are Back and Forward (menubar.py), not an arrow
+            for key in ("Left", "Right"):
+                self.canvas.bind(f"<Alt-{key}>", lambda e: None)
+
         self.form_handle = tk.Frame(self, bg="black", width=HANDLE, height=HANDLE, cursor="bottom_right_corner")
         self.form_handle.place(in_=self.window, relx=1.0, rely=1.0)
         self.form_handle.bind("<ButtonPress-1>", self._form_handle_press)

@@ -454,8 +454,9 @@ def home(platform=sys.platform):
         "  Digit[0], Digit[1]... (self.Digit[0] in code) share Digit_click(self, index).",
         "",
         "Code",
-        f"  F12 or {click} goes to a definition; {complete} completes a name, or lists a call's",
-        "  arguments. Help on the chosen one shows beside the list; F1 puts it in the Help tab.",
+        f"  F12 or {click} goes to a definition ({keys('Ctrl+[' if mac else 'Alt+Left')} comes back).",
+        f"  {complete} completes a name, or lists a call's arguments. Help on the chosen one shows",
+        "  beside the list; F1 puts it in the Help tab.",
         f"  Tab and Shift+Tab indent and outdent; {keys('Ctrl+/')} comments lines out and in.",
         f"  {keys('Ctrl+F')} finds, {keys('Ctrl+Alt+F' if mac else 'Ctrl+H')} replaces ({keys('Ctrl+G' if mac else 'F3')} for the next);"
         f" {keys('Ctrl+Shift+F')} finds in every file.",

@@ -36,6 +36,7 @@ from readymade.ide.environments import Environments
 from readymade.ide.find import FindBar, FindInFilesPanel
 from readymade.ide.linting import Linter
 from readymade.ide.menueditor import MenuEditor
+from readymade.ide.navigation import Navigation
 from readymade.ide.panels import (BreakpointsPanel, CallStackPanel, HelpPanel, ImmediateWindow, LocalsPanel,
                                   ProblemsPanel, ProjectExplorer, PropertiesPanel, Toolbox, WatchesPanel)
 from readymade.ide.projectfiles import ProjectFiles
@@ -58,6 +59,7 @@ class App:
         self.debug = DebugControl(self)  # break mode, breakpoints and watches (debugcontrol.py)
         self.files = ProjectFiles(self)  # the project's files: renaming, removing, bundling (projectfiles.py)
         self.envs = Environments(self)  # interpreters, environments, libraries, Make EXE (environments.py)
+        self.navigation = Navigation(self)  # Edit > Back and Forward (navigation.py)
         self.linter = Linter(self)
         self.assistant = assist.Assistant(PACKAGE_ROOT) if assist.AVAILABLE else None
         self._completions: queue.Queue = queue.Queue()  # answers from the assistant's thread
@@ -148,6 +150,7 @@ class App:
         if not self._close_all():
             return False
         self.project = project
+        self.navigation.forget()
         self.explorer_refresh()
         form = path.stem if path.suffix == ".form" else project.startup
         if form:
@@ -315,9 +318,10 @@ class App:
     def go_to_found(self, path, line, column, length):
         """A Find in Files result: open its file there, with what was found selected."""
         relative = Path(path).relative_to(self.project.folder).as_posix()
-        editor = self.files.open_file(relative)
-        if editor is not None:
-            editor.code.show_location(line, column, length)
+        with self.navigation.jump():
+            editor = self.files.open_file(relative)
+            if editor is not None:
+                editor.code.show_location(line, column, length)
 
     def toggle_comment(self):
         """Edit > Toggle Comment, in the code that's showing."""
@@ -402,13 +406,14 @@ class App:
 
     def go_to_definition(self, editor=None, index="insert"):
         """Edit > Go to Definition (F12, or Ctrl+click): open the code where a name is defined.
-        A form's control or menu item is shown in the designer."""
+        A form's control or menu item is shown in the designer. Back (Alt+Left) returns."""
         editor = editor or self.current_editor()
         if editor is None or editor.plain or self._assist_unavailable(manual=True):
             return
         code = editor.code
         line, column = map(int, code.text.index(index).split("."))
         word = code.text.get(f"{index} wordstart", f"{index} wordend").strip()
+        start = self.navigation.place(editor, index)
         self.root.configure(cursor="watch")
         self.root.update_idletasks()
         try:
@@ -419,7 +424,8 @@ class App:
         if found is None:
             self.immediate.write(f"(No definition found for {word or 'that'}.)\n")
         elif found.kind in ("control", "menu") and editor.has_design:
-            editor.show_design()
+            with self.navigation.jump(start):
+                editor.show_design()
             if found.kind == "control":
                 editor.select(found.name)
             else:
@@ -427,9 +433,10 @@ class App:
         elif found.kind == "builtin":
             self.immediate.write(f"({found.name} is built into Python, so there's no source to show.)\n")
         else:
-            target = self.open_code(found.path)
-            if target is not None:
-                target.code.show_location(found.line, found.column, len(found.name))
+            with self.navigation.jump(start):
+                target = self.open_code(found.path)
+                if target is not None:
+                    target.code.show_location(found.line, found.column, len(found.name))
 
     def _show_menu_item(self, editor, name):
         dialog = self.menu_editor()
@@ -471,10 +478,11 @@ class App:
 
     def go_to_problem(self, path, line, column):
         """Open the code with a problem, at its place."""
-        editor = self.open_code(Path(path))
-        if editor is not None:
-            editor.code.show_location(line, column)
-            editor.code.text.focus_set()
+        with self.navigation.jump():
+            editor = self.open_code(Path(path))
+            if editor is not None:
+                editor.code.show_location(line, column)
+                editor.code.text.focus_set()
 
     # ----- F1 help -----
 
