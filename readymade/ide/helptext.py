@@ -380,6 +380,7 @@ def dialog(name, platform=sys.platform):
             "a change that breaks one raises DataError, and nothing changes. The user's changes are",
             "kept, rules broken and all: the rowinvalid event says what's wrong when the cursor",
             "leaves the row, for your program to decide what to do (and problems() lists them).",
+            "Resting the mouse on a row that breaks a rule says which, in a tooltip.",
             "",
             "A formula (a column worked out from others) and a validator (a rule of your own) are",
             "functions, so they're set in code, in Form_load:",

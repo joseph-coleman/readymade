@@ -1532,5 +1532,138 @@ def test_row_formulas_take_time_by_the_row_not_its_square(make_form):
     table._data = [Counted(row) for row in table._data]
     table.columns["Total"].formula = lambda row: row["Price"] * row["Qty"]
     reads[0] = 0
+    table._stale = None  # (every row)
     table._recompute()
     assert table._data[7][5] == 6 and reads[0] < 400 * 10
+
+
+@pytest.mark.usefixtures("display")
+def test_a_change_works_out_only_the_rows_it_reaches(make_form, monkeypatch):
+    table = make_form(columns=["Item", "Price : number", "Qty : number", "Total : number", "Share : number"]).Stock
+    table.rows = [["Item", n, 2] for n in range(1, 41)]
+    asked = []
+    usual = datatable_module.DataTable._by_row
+    monkeypatch.setattr(datatable_module.DataTable, "_by_row",
+                        staticmethod(lambda kind, row: (asked.append((kind.name, row._row)), usual(kind, row))[1]))
+    table.columns["Total"].formula = lambda row: row["Price"] * row["Qty"]
+
+    def after(change):
+        asked.clear()
+        change()
+        return asked
+
+    assert after(lambda: table.__setitem__((7, "Qty"), 3)) == [("Total", 7)]
+    assert table[7, "Total"] == 24
+    assert after(lambda: table.rows.insert(0, ["New", 5, 5])) == [("Total", 0)] and table[0, "Total"] == 25
+    assert after(lambda: table.sort("Price", descending=True)) == []
+    assert after(lambda: table.rows.__delitem__(3)) == []
+    assert table["Total"] == [p * q for p, q in zip(table["Price"], table["Qty"])]
+
+    # One that reads a column worked out by another: the rows where that one changed too.
+    table.columns["Item"].formula = lambda table: ["big" if t > 50 else "small" for t in table["Total"]]
+    table.columns["Share"].formula = lambda row: 1 if row["Item"] == "big" else 0
+    small = table["Item"].tolist().index("small")
+    assert after(lambda: table.__setitem__((small, "Qty"), 60)) == [("Total", small), ("Share", small)]
+    assert table[small, "Share"] == 1
+    table.columns["Item"].formula = lambda table: "big" if table["Total"].sum() > 100000 else "small"
+    assert len(after(lambda: table.__setitem__((0, "Qty"), 99999))) == 1 + len(table.rows)  # every row's Item changed
+    assert table["Share"] == [1] * len(table.rows)
+
+    # One that reads something else, which can change unseen: every row, each time.
+    rate = {"now": 2}
+    table.columns["Total"].formula = lambda row: row["Price"] * rate["now"]
+    rate["now"] = 3
+    table[0, "Qty"] = 1
+    assert table["Total"] == [price * 3 for price in table["Price"]]
+
+
+@pytest.mark.usefixtures("display")
+def test_a_formula_that_fails_leaves_its_rows_to_work_out(make_form):
+    table = make_form(columns=["Item", "Price : number", "Total : number"]).Stock
+    table.rows = [["A", 1], ["B", 2], ["C", 3]]
+    table.columns["Total"].formula = lambda row: row["Price"] * 2 if row["Item"] != "bad" else int("bad")
+    with pytest.raises(ValueError):
+        table[1, "Item"] = "bad"
+    assert table[1, "Total"] == 4
+    with table.unchecked():
+        table._data[1][0], table._data[1][1] = "B", 7  # (put right, unseen)
+    table[0, "Price"] = 10  # another row's change
+    assert table["Total"] == [20, 14, 6]
+
+
+@pytest.mark.usefixtures("display")
+@pytest.mark.parametrize("seed", range(4))
+def test_formulas_after_any_changes_are_as_if_all_worked_out(make_form, seed):
+    import random
+
+    chance = random.Random(seed)
+    table = make_form(columns=["Item", "A : number", "B : number", "Sum : number", "Run : number", "Of all : number",
+                               "Late : number"]).Stock
+
+    def row():
+        return [chance.choice("xyz"), chance.choice([None, 1, 2, 3, 4]), chance.randrange(9)]
+
+    table.rows = [row() for _ in range(30)]
+    table.columns["Sum"].formula = lambda row: row["A"] + row["B"]
+    table.columns["Run"].formula = lambda table: table["Sum"].map(lambda v: v).cumsum()
+    table.columns["Of all"].formula = lambda row: row["Sum"] / row["Run"]
+    table.columns["Late"].formula = lambda row: row["Of all"] if row["Item"] == "x" else row["B"]  # (reads one, or not)
+    table.current = (0, 0)
+
+    changes = [
+        lambda: table._change({(chance.randrange(len(table.rows) + 2), chance.randrange(1, 3)): chance.randrange(9)
+                               for _ in range(3)}),
+        lambda: table.__setitem__((slice(2, 6), "A"), chance.randrange(9)),
+        lambda: table.__setitem__((chance.randrange(len(table.rows)), "Item"), chance.choice("xyz")),
+        lambda: table.rows.insert(chance.randrange(len(table.rows)), row()),
+        lambda: table.rows.__setitem__(chance.randrange(len(table.rows)), row()),
+        lambda: table.rows.__setitem__(slice(1, 4), [row(), row()]),
+        lambda: table.rows.__delitem__(chance.randrange(len(table.rows))),
+        lambda: table.rows.sort(key=lambda r: (r["B"] or 0)),
+        lambda: table.sort(chance.choice(["A", "Sum", "Item"]), descending=chance.random() < 0.5),
+        table.undo, table.undo, table.redo,
+        lambda: setattr(table, "filter", chance.choice([None, lambda r: r["B"] != 3])),
+    ]
+    for _ in range(60):
+        if len(table.rows) < 8:
+            table.rows = [row() for _ in range(30)]
+        chance.choice(changes)()
+        now = [list(r) for r in table._data]
+        table._stale = None
+        table._recompute()
+        assert [list(r) for r in table._data] == now
+
+
+@pytest.mark.usefixtures("display")
+def test_a_tooltip_says_whats_wrong_with_a_row(make_form, monkeypatch):
+    from readymade.controls.base import _tip
+
+    monkeypatch.setattr(type(_tip), "DELAY", 10)
+    form = make_form(columns=[{"name": "Item", "required": True}, {"name": "Qty", "kind": "number", "min": 1}])
+    table, tree = form.Stock, form.Stock._tree
+    with table.unchecked():
+        table.rows = [["Tea", 2], [None, 0], ["Jam", 0]]
+
+    def rest_on(row):
+        x, y, _, height = tree.bbox(row, "c0")
+        tree.event_generate("<Motion>", x=x + 60, y=y + height // 2)
+        settle(form)
+        return _tip.window.winfo_children()[0].cget("text") if _tip.window is not None else None
+
+    assert rest_on("0") is None  # nothing wrong
+    assert rest_on("1") == "\n".join(str(p) for p in table.problems(1)) and len(table.problems(1)) == 2
+    shown = _tip.window
+    assert rest_on("1") and _tip.window is shown  # (moving along the row: it stays)
+    assert rest_on("2") == str(table.problems(2)[0])
+    assert rest_on("new") is None
+    table.tooltip = "What's in stock"  # the table's own: where there's nothing wrong
+    assert rest_on("0") == "What's in stock" and rest_on("2") == str(table.problems(2)[0])
+    table[2, "Qty"] = 5
+    assert rest_on("0") == rest_on("2") == "What's in stock"
+    table.current = (1, "Item")
+    table._edit()
+    settle(form)
+    assert rest_on("1") == "What's in stock"  # (being typed in: not finished)
+    tree.event_generate("<Leave>")
+    settle(form)
+    assert _tip.window is None

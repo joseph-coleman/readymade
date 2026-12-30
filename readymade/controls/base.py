@@ -511,18 +511,21 @@ class _Tip:
         self.window = None
         self.job = None  # (widget, after id) while waiting to show
 
-    def wait(self, control, x, y):
+    def wait(self, control, x, y, text_of=None):
+        """Show control's tooltip soon. text_of() gives what it says then, if that's not just
+        its tooltip property (a DataTable's row's)."""
         self.hide()
-        if control._tooltip:
-            self.job = (control.widget, control.widget.after(self.DELAY, lambda: self.show(control, x, y)))
+        text_of = text_of or (lambda: control._tooltip)
+        self.job = (control.widget, control.widget.after(self.DELAY, lambda: self.show(control, x, y, text_of)))
 
-    def show(self, control, x, y):
+    def show(self, control, x, y, text_of):
         self.job = None
-        if not control._tooltip or not control.widget.winfo_viewable():
+        text = text_of() if control.widget.winfo_viewable() else ""
+        if not text:
             return
         window = self.window = tk.Toplevel(control.widget)
         window.wm_overrideredirect(True)  # no title bar or border from the window manager
-        tk.Label(window, text=control._tooltip, background="#ffffe0", foreground="#000000", relief="solid", bd=1,
+        tk.Label(window, text=text, background="#ffffe0", foreground="#000000", relief="solid", bd=1,
                  padx=4, pady=2, justify="left", wraplength=320).pack()
         window.wm_geometry(f"+{x + 12}+{y + 18}")
 

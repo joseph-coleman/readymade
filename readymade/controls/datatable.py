@@ -41,11 +41,12 @@ from tkinter import ttk
 from readymade import data as sql
 from readymade import frames, keys, numberformats
 from readymade.appearance import CHECK_MARK, check_color
-from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
+from readymade.controls.base import _FOCUS_EVENTS, Control, Event, _tip, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
                                      read_date, read_datetime, read_time, show, to_date, to_datetime, to_time)
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
 from readymade.controls.trees import _TreeLook
+from readymade.formulas import outside as outside_of
 from readymade.data import DataError, Problem  # (the rules' errors: Tk-free, as ConflictError)
 from readymade.menus import primary_mask
 
@@ -55,6 +56,7 @@ NARROWEST = 30  # (a column's least width)
 ENTER_MOVES = ("down", "right", "left", "up", "stay")  # where Enter after an edit takes the cursor
 _ENTER_STEPS = {"down": (1, 0), "right": (0, 1), "left": (0, -1), "up": (-1, 0), "stay": (0, 0)}
 FILL_ALL = 300  # rows: a table of up to so many has all their text in the Treeview; a longer one, those near sight
+TIP_LINES = 10  # the most lines in a row's tooltip
 FILL_AROUND = 50  # and so many rows above and below those in sight, ready for a scroll
 UNDO_STEPS = 100  # how many of the user's changes Ctrl+Z can take back
 CURSOR_COLOR = "#2f6fd0"  # (the cell cursor, if the theme has no highlight color)
@@ -482,8 +484,8 @@ class _FormulaRow(Sequence):
     """A row, for a row formula: row["Price"] (by name or header) or row[2]. A formula column's
     value is worked out first, if it isn't yet. Notes whether an empty value was read."""
 
-    def __init__(self, table, kinds, row, column_values):
-        self._table, self._kinds, self._row, self._column_values = table, kinds, row, column_values
+    def __init__(self, table, kinds, row, cell):
+        self._table, self._kinds, self._row, self._cell = table, kinds, row, cell
         self.read_empty = False
 
     def __len__(self):
@@ -491,7 +493,7 @@ class _FormulaRow(Sequence):
 
     def __getitem__(self, column):
         index = self._table._column_in(self._kinds, column)
-        value = self._column_values(index)[self._row]
+        value = self._cell(index, self._row)
         if value is None:
             self.read_empty = True
         elif self._kinds[index].kind == "money":
@@ -1093,11 +1095,11 @@ class Rows(MutableSequence):
             after[table._row_at(index)] = new[0]
             table._enforce(after, new)
             row[:] = new[0]  # (the same row, its values changed: its colors stay, and a database's row it is)
-            table._refresh()
+            table._refresh([row])
             return
         table._enforce(after, new)
         table._data[:] = after
-        table._refresh()
+        table._refresh(new)
 
     def __delitem__(self, index):
         table = self._table
@@ -1105,7 +1107,7 @@ class Rows(MutableSequence):
             del table._data[index]
         else:
             del table._data[table._row_at(index)]
-        table._refresh()
+        table._refresh([])
 
     def insert(self, index, values):
         table = self._table
@@ -1114,7 +1116,7 @@ class Rows(MutableSequence):
         after.insert(index, new)
         table._enforce(after, [new])
         table._data[:] = after
-        table._refresh()
+        table._refresh([new])
 
     def sort(self, key=None, reverse=False):
         """Sort the rows, as a list sorts: key gives what to sort each row by (a Row: by column
@@ -1128,7 +1130,7 @@ class Rows(MutableSequence):
             order.sort(key=table._data.__getitem__, reverse=reverse)
         table._data[:] = [table._data[i] for i in order]
         table._unsort()
-        table._refresh()
+        table._refresh([])
 
     def __eq__(self, other):
         return isinstance(other, (Rows, list, tuple)) and [list(r) for r in self] == [list(r) for r in other]
@@ -1281,7 +1283,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     The rules (required, min, max, max_length, unique, key) hold for code: a change breaking
     one raises DataError, nothing changed (but inside unchecked()). The user's changes are
     kept, broken rules and all, and rowinvalid says what's wrong as the cursor leaves the row:
-    the program decides. Money is a decimal.Decimal, exact to the cent. enter_moves says where
+    the program decides. (Resting the mouse on such a row says it too, in a tooltip.) Money is a decimal.Decimal, exact to the cent. enter_moves says where
     Enter goes after an edit (down; right, for typing along rows). Code reaches the data
     Pythonically:
 
@@ -1360,6 +1362,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._row_colors = {}  # id(row) -> (row, backcolor, forecolor)
         self._row_labels = {}  # id(row) -> (row, its number in a DataFrame's index), once to_pandas() gave it one
         self._next_label = 0
+        self._stale = None  # id(row) -> row: rows changed since the formulas were worked out (None: every row)
+        self._reads, self._outside = {}, {}  # each row formula's: the formula columns it reads; what else it uses
         self._unchecked = 0  # inside unchecked(): code's changes not checked against the rules
         self._touched = {}  # id(row) -> row: rows the user changed, their rules not yet checked (rowinvalid)
         self._filter = None  # filter(row): the rows shown (None: all)
@@ -1399,9 +1403,39 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             # the edit is over.
             tree.bind("<FocusIn>", lambda e: self.widget.after_idle(self._focus_left), add="+")
             tree.bind("<FocusOut>", lambda e: self.widget.after_idle(self._keyboard_left), add="+")
+            self._tip_row = None  # the row the mouse is on (its number; None: not on one)
+            self._connect_tooltip()
+            tree.bind("<Motion>", self._mouse_moved, add="+")
+            tree.bind("<Leave>", lambda e: setattr(self, "_tip_row", None), add="+")
+            tree.bind("<MouseWheel>", lambda e: _tip.hide(), add="+")  # (another row's under the mouse now)
         self._tree.bind("<Configure>", lambda e: (self._fit_columns(), self._follow()), add="+")
         self._tree.bind("<<TreeviewSelect>>", lambda e: self._follow(), add="+")  # (its color)
         return frame
+
+    # ----- tooltips: what's wrong with a row -----
+
+    def _mouse_moved(self, e):
+        """Resting on a row that breaks the rules says which; on others, the table's tooltip."""
+        iid = self._tree.identify_row(e.y)
+        row = int(iid) if iid and iid != "new" else None
+        if row == self._tip_row and _tip.window is not None:
+            return  # (it's showing)
+        self._tip_row = row
+        if e.state & 0x1F00:  # (a button's down: a drag)
+            _tip.hide()
+        else:
+            _tip.wait(self, e.x_root, e.y_root, lambda: self._tip_text(row))
+
+    def _tip_text(self, row):
+        """The rules row breaks, a line for each, or else the tooltip property. (Not while the
+        user's typing in the row: it isn't finished.)"""
+        editing = self._editing is not None and self._editing[0] == row
+        if row is None or row >= len(self._data) or editing:
+            return self._tooltip
+        said = [str(problem) for problem in self._problems_in(self._data, [row])]
+        if len(said) > TIP_LINES:
+            said[TIP_LINES - 1:] = [f"and {len(said) - TIP_LINES + 1} more"]
+        return "\n".join(said) or self._tooltip
 
     def widgets(self):
         return [self._tree]
@@ -1463,47 +1497,97 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         raise KeyError(f"{self.name} has no column {column!r}; its columns: {', '.join(k.name for k in kinds)}")
 
     def _recompute(self, kinds=None, dry=False):
-        """Work out the formula columns, every row, and put the values in (not with dry: a try,
-        for a formula about to be set). ValueError (nothing changed) for a circular reference,
-        or a value a formula gives that can't be its column's kind."""
+        """Work out the formula columns and put the values in (not with dry: a try, every row,
+        for a formula about to be set). A row formula that uses only its row (formulas.outside
+        says) is worked out for the rows that changed (_stale), and those where a formula column
+        it reads did; the others, for every row. ValueError (nothing changed) for a circular
+        reference, or a value a formula gives that can't be its column's kind."""
         kinds = self._kinds if kinds is None else kinds
+        data = self._data
         formulas = [c for c, kind in enumerate(kinds) if kind.formula is not None]
-        if not formulas:
-            return
-        data, done, working = self._data, {}, []
-        plain = {}  # the other columns' values, each made once (a row formula asks for them row by row)
+        some = not dry and self._stale is not None  # (only some rows changed)
+        by_table = {c for c in formulas if _takes_table(kinds[c].formula)}
+        outside = {c: outside_of(kinds[c].formula) for c in formulas if c not in by_table}
+        every = {c for c in formulas if not some or c in by_table or outside[c] is None
+                 or outside[c] != self._outside.get(c)}
+        reads = {c: set() if c in every else set(self._reads.get(c, ())) for c in formulas}  # formula columns it reads
+        changed = [r for r, row in enumerate(data) if id(row) in self._stale] if some and self._stale and formulas else []
+        columns = {}  # column -> all its values
+        parts = {}  # formula column -> {row: value}, those worked out again
+        moved = {}  # formula column -> the rows where its value isn't what it was
+        working = []
 
-        def column_values(c):
-            if c in done:
-                return done[c]
-            kind = kinds[c]
-            if kind.formula is None:
-                if c not in plain:
-                    plain[c] = [row[c] for row in data]
-                return plain[c]
+        def work(c):
+            """A formula column's values, into columns or parts."""
             if c in working:  # (a formula reaching, by others, back to itself)
                 loop = working[working.index(c):] + [c]
                 raise ValueError("a circular reference: " + " \u2192 ".join(kinds[i].label for i in loop))
             working.append(c)
+            kind = kinds[c]
             try:
-                if _takes_table(kind.formula):
+                if c in by_table:
                     found = kind.formula(_FormulaTable(self, kinds, len(data), column_values))
                     values = list(found) if isinstance(found, (Column, list, tuple)) else [found] * len(data)
                     if len(values) != len(data):
                         raise ValueError(f"{kind.label}'s formula gave {len(values)} values for {len(data)} rows")
-                else:
-                    values = [self._by_row(kind, _FormulaRow(self, kinds, r, column_values)) for r in range(len(data))]
-                done[c] = [kind.convert(value) for value in values]
+                    columns[c] = [kind.convert(value) for value in values]
+                    return
+
+                def cell(column, row):
+                    if kinds[column].formula is None:
+                        return data[row][column]
+                    reads[c].add(column)
+                    return formula_cell(column, row)
+
+                if c in every:
+                    columns[c] = [kind.convert(self._by_row(kind, _FormulaRow(self, kinds, r, cell)))
+                                  for r in range(len(data))]
+                    return
+                rows = set(changed)
+                for column in list(reads[c]):
+                    rows |= moved_in(column)
+                parts[c] = {r: kind.convert(self._by_row(kind, _FormulaRow(self, kinds, r, cell))) for r in sorted(rows)}
             finally:
                 working.pop()
-            return done[c]
+
+        def formula_cell(c, row):
+            if c not in columns and c not in parts:
+                work(c)
+            if c in parts:
+                return parts[c][row] if row in parts[c] else data[row][c]
+            return columns[c][row]
+
+        def column_values(c):
+            if c not in columns:
+                if kinds[c].formula is not None and c not in parts:
+                    work(c)
+                if c not in columns:
+                    columns[c] = [row[c] for row in data]
+                    for row, value in parts.get(c, {}).items():
+                        columns[c][row] = value
+            return columns[c]
+
+        def moved_in(c):
+            if c not in moved:
+                if c not in columns and c not in parts:
+                    work(c)
+                values = parts[c].items() if c in parts else enumerate(columns[c])
+                moved[c] = {r for r, value in values if data[r][c] != value}
+            return moved[c]
 
         for c in formulas:
-            column_values(c)
-        if not dry:
-            for c in formulas:
-                for row, value in zip(data, done[c]):
+            if c not in columns and c not in parts:
+                work(c)
+        if dry:
+            return
+        for c in formulas:
+            if c in parts:
+                for r, value in parts[c].items():
+                    data[r][c] = value
+            else:
+                for row, value in zip(data, columns[c]):
                     row[c] = value
+        self._stale, self._reads, self._outside = {}, reads, outside
 
     @staticmethod
     def _by_row(kind, row):
@@ -1733,7 +1817,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         def set(self, value):
             setattr(self, "_" + name, bool(value))
             if self._ready:
-                self._refresh()
+                self._refresh([])
 
         return property(get, set, doc=doc)
 
@@ -1837,7 +1921,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         if one_row and one_column:
             self._shown_again(rows[0])
         else:
-            self._refresh()
+            self._refresh([self._data[r] for r in rows])
 
     def _cells(self, key):
         """What table[key] reaches: (row numbers, column numbers, one row?, one column?). key is
@@ -2336,7 +2420,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 raise DataError(self.name, problems)
         for (r, c), value in changes.items():
             self._data[r][c] = value
-        self._refresh()
+        self._refresh([self._data[r] for r, _ in changes])
 
     def _labels(self):
         """Each row's number in a DataFrame's index: its own while it's in the table, and never
@@ -2550,7 +2634,14 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         """Whether the blank row at the bottom is there."""
         return self._addable and self._editable and self._enabled and not self.design
 
-    def _refresh(self):
+    def _refresh(self, rows=None):
+        """Show the rows as they are now, the formulas worked out. rows: those whose values
+        changed, or are new (the row lists; [] for none: only sorted, filtered or taken away);
+        None: any may have."""
+        if rows is None:
+            self._stale = None
+        elif self._stale is not None:  # (kept till they're worked out: a formula can fail)
+            self._stale.update((id(row), row) for row in rows)
         tree = self._tree
         chosen, had_new = tree.selection(), tree.exists("new")
         before = len(self._in_tree) + had_new
@@ -2658,7 +2749,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         """After a change to a row: it shown again (all of them, with formulas to work out, or a
         filter to apply)."""
         if self._filter is not None or any(kind.formula is not None for kind in self._kinds):
-            self._refresh()
+            self._refresh([self._data[row]])
         else:
             self._show_row(row)
 
@@ -2786,12 +2877,12 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         if function is not None and not callable(function):
             raise ValueError(f"filter must be a function given a row (or None), not {function!r}")
         self._filter, self._pinned = function, None
-        self._refresh()
+        self._refresh([])
 
     def refilter(self):
         """Apply the filter again (a row the user just changed included)."""
         self._pinned = None
-        self._refresh()
+        self._refresh([])
 
     @property
     def shown(self):
@@ -2811,7 +2902,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             self._pinned = None
             if not self._filter(_RowValues(self._kinds, left)):
                 self._cur = (row, column)
-                self._refresh()
+                self._refresh([])
         self._cur = (row, column)
         iid = self._iid(row)
         if self._tree.exists(iid):
@@ -3215,7 +3306,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             if row == len(self._data):
                 self._data.append([kind.blank() for kind in self._kinds])
                 self._record("add", self._data[row], row)
-                self._refresh()
+                self._refresh([self._data[row]])
                 self._raise("rowadd", row)
             if self._data[row][column] != value:
                 self._record("cell", self._data[row], column, self._data[row][column], value)
@@ -3308,7 +3399,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                     data.insert(min(index, len(data)), row)
                     touched.extend((row, column) for column in range(len(self._kinds)))
         (self._redone if backward else self._undone).append(step)
-        self._refresh()
+        self._refresh([row for row, _ in touched])
         first = next(((place(row), column) for row, column in touched if place(row) is not None), None)
         if first is not None:  # (the cursor goes to what changed, as in a spreadsheet)
             self._move(*first, by_user=False)
@@ -3419,7 +3510,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 self._data.append([kind.blank() for kind in self._kinds])
                 self._record("add", self._data[row], row)
             if added:
-                self._refresh()
+                self._refresh([self._data[row] for row in added])
                 for row in added:
                     self._raise("rowadd", row)
             changed = [(row, column) for (row, column), value in sorted(cells.items())
@@ -3430,7 +3521,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 self._touched[id(self._data[row])] = self._data[row]
             if self._cur[0] < len(self._data):
                 self._pinned = self._data[self._cur[0]]  # (the cursor's row stays in sight)
-            self._refresh()
+            self._refresh([self._data[row] for row, _ in changed])
             for row, column in changed:
                 self._raise("cellchange", row, column)
         self._check_rows(keep=self._cur[0])  # (a paste's rows: now, but the one the cursor's on)
@@ -3456,7 +3547,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 values = self._data.pop(row)
                 self._record("delete", values, row)
                 self._raise("rowdelete", row, values)
-            self._refresh()
+            self._refresh([])
 
     def _header_clicked(self, column):
         if self.design or self._editor is not None:
@@ -3484,7 +3575,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         for i, k in enumerate(self._kinds):
             mark = (" \u25bc" if descending else " \u25b2") if i == column else ""
             self._tree.heading(f"c{i}", text=k.label + mark)
-        self._refresh()
+        self._refresh([])
 
     @property
     def sorted_by(self):

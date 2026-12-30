@@ -220,6 +220,9 @@ def Items_rowinvalid(self, row, problems):
     self.Status.text = "; ".join(str(problem) for problem in problems)  # Price can't be empty
 ```
 
+Resting the mouse on a row that breaks a rule shows what's wrong with it, in a tooltip (in
+place of the table's own `tooltip`, if it has one).
+
 Here, after each change, rows that break a rule are tinted (`self.Items.problems(row)` lists
 a row's), and **Save** asks first if any do. What to do is the program's choice: tint them,
 say so, fix them, refuse to save, or let it be. A user filling in rows column by column, say,
