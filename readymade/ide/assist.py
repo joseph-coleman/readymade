@@ -18,6 +18,7 @@ found in the added lines is reported as that control or menu item.
 from __future__ import annotations
 
 import ast
+import copy
 import functools
 import io
 import re
@@ -28,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from readymade import names
+from readymade.ide import docstrings
 
 jedi: Any = None
 try:
@@ -148,20 +150,51 @@ class Assistant:
                 name = found[0]
                 if name.module_path and Path(name.module_path) == Path(path) and name.line in prepared.added:
                     return prepared.added[name.line]
-                text = name.docstring()
-                if not text.strip() and name.type in ("statement", "instance", "param"):
-                    inferred = name.infer()  # a variable: help on what it holds
-                    if inferred:
-                        name, text = inferred[0], inferred[0].docstring()
+                name, text = _documented(name)
                 full = name.full_name or name.name
                 kind = name.type
             except Exception:  # Jedi can fail on unusual code
                 return None
         if not text.strip() and full.startswith("readymade."):
             full, text = _readymade_doc(full)  # e.g. properties, whose docstrings Jedi doesn't read
-        where = full.rsplit(".", 1)[0] if "." in full and kind != "module" else ""
-        subtitle = kind + (f" in {where}" if where and where != "builtins" else "")
-        return Topic(full, subtitle, text.strip() or "(No documentation.)", _docs_url(kind, full))
+        return Topic(full, _subtitle(kind, full), text.strip() or "(No documentation.)", _docs_url(kind, full))
+
+    def describe(self, prepared, line, column, path, folder, python, chosen):
+        """What a completion offered at (line, column) is, for beside the list: a Topic,
+        ("control", name, type) or ("menu", name, ...) for a form's own, or None if there's nothing to say."""
+        from readymade.ide.helptext import Topic
+
+        line = prepared.to_jedi(line)
+        with self._lock:
+            try:
+                script = self._script(prepared, path, folder, python)
+                if chosen.endswith("="):
+                    return _describe_argument(script, prepared.source, line, column, path, chosen[:-1])
+                name = next((c for c in script.complete(line, column) if c.name == chosen), None)
+                if name is None or name.type == "keyword":
+                    return None
+                if name.module_path and Path(name.module_path) == Path(path) and name.line in prepared.added:
+                    return prepared.added[name.line]
+                own = name.docstring(raw=True)
+                signatures = name.get_signatures() if name.type in ("function", "class") else []
+                calls = []
+                for signature in signatures:
+                    function = _real_function(signature, prepared.source, path)
+                    if function is not None:  # (an @overload: its docstring is on the function itself)
+                        own = own or ast.get_docstring(function) or ""
+                        calls = [f"{signature.name}({_without_types(function.args)})"]
+                        break
+                    calls.append(_call_text(signature))
+                text = own
+                if not signatures and not own.strip():
+                    name, text = _documented(name, raw=True)
+                full, kind = name.full_name or name.name, name.type
+            except Exception:  # Jedi can fail on unusual code
+                return None
+        if not text.strip() and full.startswith("readymade."):
+            full, text = _readymade_doc(full)
+        text = "\n\n".join(filter(None, ["\n".join(list(dict.fromkeys(calls))[:3]), docstrings.reflow(docstrings.plain(text.strip()))]))
+        return Topic(chosen, _subtitle(kind, full), text, _docs_url(kind, full)) if text else None
 
     def definition(self, prepared, line, column, path, folder, python):
         """Where the name at (line, column) is defined, or None."""
@@ -182,7 +215,100 @@ class Assistant:
         return Definition("file", target.name, Path(target.module_path), line, target.column)
 
 
-# ----- the arguments of overloaded functions -----
+def _subtitle(kind, full):
+    if kind == "instance":
+        return f"instance of {full.rsplit('.', 1)[-1]}"
+    where = full.rsplit(".", 1)[0] if "." in full and kind != "module" else ""
+    return kind + (f" in {where}" if where and where != "builtins" else "")
+
+
+def _documented(name, raw=False):
+    """(a Jedi name, its docstring); for a variable with none, those of what it holds."""
+    text = name.docstring(raw=raw)
+    if not text.strip() and name.type in ("statement", "instance", "param"):
+        inferred = name.infer()
+        if inferred:
+            return inferred[0], inferred[0].docstring(raw=raw)
+    return name, text
+
+
+# ----- what an argument is for -----
+
+def _describe_argument(script, source, line, column, path, name):
+    """A Topic on an argument of the call around (line, column): its type and default, and what
+    the function's docstring says of it (or else of the function)."""
+    from readymade.ide.helptext import Topic
+
+    best = None
+    for signature in script.get_signatures(line, column):
+        function = _real_function(signature, source, path)
+        if function is not None:
+            kind, default = _declared(function.args, name)
+            doc = ast.get_docstring(function) or signature.docstring(raw=True)
+        else:
+            parameter = next((p for p in signature.params if p.name == name), None)
+            if parameter is None:
+                continue
+            kind, default = _declared(_arguments_of(parameter.description.removeprefix("param ")), name)
+            doc = signature.docstring(raw=True)
+        said = docstrings.argument(doc, name)
+        if said is None and signature.type == "class":
+            doc = doc or _constructor_doc(signature, source, path)
+            said = docstrings.argument(_constructor_doc(signature, source, path), name)
+        if best is not None and said is None:
+            continue
+        about = said[1] if said else ""
+        kind = said[0] if said and said[0] else kind
+        if default and "default" not in kind.lower():
+            kind += f"{', ' if kind else ''}default {default}"
+        text = "\n\n".join(filter(None, [kind, docstrings.reflow(about or docstrings.summary(doc))]))
+        best = Topic(name, f"argument of {signature.name}", text)
+        if said is not None:
+            break
+    return best if best is not None and best.text else None
+
+
+def _declared(args, name):
+    """(an argument's type, its default) as code, each "" if it isn't given."""
+    plain = args.posonlyargs + args.args
+    defaults = dict(zip([a.arg for a in plain[len(plain) - len(args.defaults):]], args.defaults))
+    defaults.update((a.arg, d) for a, d in zip(args.kwonlyargs, args.kw_defaults) if d is not None)
+    found = next((a for a in plain + args.kwonlyargs if a.arg == name), None)
+    kind = ast.unparse(found.annotation) if found is not None and found.annotation else ""
+    default = ast.unparse(defaults[name]) if name in defaults else ""
+    return kind, "" if _says_nothing(default) else default
+
+
+def _says_nothing(default):
+    """Whether a default doesn't say what it is: a stub's "= ...", pandas' lib.no_default, NumPy's _NoValue."""
+    return default == "..." or re.search(r"no_?(default|value)$", default, re.IGNORECASE) is not None
+
+
+def _arguments_of(text):
+    return ast.parse(f"def f({text}): pass").body[0].args
+
+
+def _without_types(args):
+    """Arguments as code, with their defaults but not their types."""
+    args = copy.deepcopy(args)
+    for arg in [*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg]:
+        if arg is not None:
+            arg.annotation = None
+    for defaults in (args.defaults, args.kw_defaults):
+        defaults[:] = [ast.Constant(...) if d is not None and _says_nothing(ast.unparse(d)) else d for d in defaults]
+    return ast.unparse(args)
+
+
+def _call_text(signature):
+    """How it's called: "merge(right, how='inner', ...)"."""
+    text = signature.to_string()
+    try:
+        return f"{signature.name}({_without_types(ast.parse(f'def {text}: pass').body[0].args)})"
+    except (SyntaxError, ValueError):
+        return text
+
+
+# ----- overloaded functions -----
 #
 # A function can be declared several times for type checkers (@overload), then once for real. Jedi
 # reads only the declarations, and those may leave most arguments to **kwds: pandas 3's read_csv
@@ -206,12 +332,10 @@ def _overloaded_arguments(script, source, line, column, path):
         given = _arguments_given(call)
         if given is None:
             return []
-        if signature.module_path is None or Path(signature.module_path) == Path(path):
-            tree = ast.parse(source)
-        else:
-            tree = _parsed(str(signature.module_path), Path(signature.module_path).stat().st_mtime_ns)
+        function = _real_function(signature, source, path)
+        own = [arg.arg for arg in function.args.args + function.args.kwonlyargs] if function is not None else []
         known = {p.name for p in signature.params}  # (Jedi offers these itself, if they aren't given yet)
-        names.update((f"{name}=", None) for name in _own_arguments(tree, signature.name, signature.line)
+        names.update((f"{name}=", None) for name in own
                      if name not in known | given and name.lower().startswith(typed.lower()))
     return list(names)
 
@@ -244,18 +368,39 @@ def _parsed(path, _modified):
     return ast.parse(Path(path).read_bytes())
 
 
-def _own_arguments(tree, name, line):
-    """The arguments a function takes by name, given one of its @overload declarations (the one on
-    a line): those of the function itself, which follows them."""
-    for parent in ast.walk(tree):
+def _code_of(signature, source, path):
+    """The parsed code a signature is in (source is what's being edited, the file at path), or None."""
+    try:
+        if signature.module_path is None or Path(signature.module_path) == Path(path):
+            return ast.parse(source)
+        return _parsed(str(signature.module_path), Path(signature.module_path).stat().st_mtime_ns)
+    except (OSError, SyntaxError, ValueError):
+        return None
+
+
+def _real_function(signature, source, path):
+    """The function itself, if a signature is one of its @overload declarations; None if it
+    isn't one, or there's only the declarations (as in a .pyi file)."""
+    tree = _code_of(signature, source, path)
+    for parent in ast.walk(tree) if tree is not None else ():
         body = getattr(parent, "body", None)
         if not isinstance(body, list):  # (a lambda's body is an expression)
             continue
         same = [node for node in body
-                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name]
-        if any(node.lineno == line and _is_overload(node) for node in same):
-            return [arg.arg for node in same if not _is_overload(node) for arg in node.args.args + node.args.kwonlyargs]
-    return []
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == signature.name]
+        if any(node.lineno == signature.line and _is_overload(node) for node in same):
+            return next((node for node in same if not _is_overload(node)), None)
+    return None
+
+
+def _constructor_doc(signature, source, path):
+    """The docstring of a class's __init__, or ""."""
+    tree = _code_of(signature, source, path)
+    for node in ast.walk(tree) if tree is not None else ():
+        if isinstance(node, ast.ClassDef) and node.lineno == signature.line:
+            return next((ast.get_docstring(f) or "" for f in node.body
+                         if isinstance(f, ast.FunctionDef) and f.name == "__init__"), "")
+    return ""
 
 
 def _is_overload(function):

@@ -344,27 +344,61 @@ class App:
         python, folder, path = self.project.python(), self.project.folder, editor.code_path
         code.completion_request = getattr(code, "completion_request", 0) + 1
         request = code.completion_request
+        place = (prepared, line, column, path, folder, python)
 
         def work():
             items = []
             try:
-                items = self.assistant.complete(prepared, line, column, path, folder, python)
+                items = self.assistant.complete(*place)
             finally:  # always answer, so the IDE stops waiting
-                self._completions.put((editor, request, start, items))
+                self._completions.put((editor, request, start, items, place))
 
         threading.Thread(target=work, daemon=True).start()
         self.root.after(30, self._show_completions)
 
     def _show_completions(self):
         try:
-            editor, request, start, items = self._completions.get_nowait()
+            editor, request, start, items, place = self._completions.get_nowait()
         except queue.Empty:
             self.root.after(30, self._show_completions)
             return
         code = editor.code
         # Only the latest request, and only while the cursor is still on that name.
         if editor in self.editors and request == code.completion_request and items and code.word_start() == start:
+            code.completions.on_describe = lambda name: self._describe(code, name, place)
             code.completions.open(items, start)
+
+    def _describe(self, code, name, place):
+        """Ask for help on a completion, in the background, to show beside the list. place: where
+        in the code it was offered, as Assistant.describe takes it."""
+        answer: queue.Queue = queue.Queue()
+        completions = code.completions
+
+        def work():
+            found = None
+            try:
+                if completions.wanted == name:  # (not if another was chosen while it waited its turn)
+                    found = self.assistant.describe(*place, name)
+            finally:
+                answer.put(found)
+
+        def show():
+            try:
+                found = answer.get_nowait()
+            except queue.Empty:
+                self.root.after(30, show)
+                return
+            if completions.is_open() and completions.wanted == name:
+                completions.describe(name, self._own_topic(found) if isinstance(found, tuple) else found)
+
+        threading.Thread(target=work, daemon=True).start()
+        self.root.after(30, show)
+
+    @staticmethod
+    def _own_topic(found):
+        """Help on one of the form's own: ("control", name, type) or ("menu", name, ...)."""
+        kind, name, type_name = found
+        return helptext.control(type_name, name) if kind == "control" else helptext.menu_item(name)
 
     def go_to_definition(self, editor=None, index="insert"):
         """Edit > Go to Definition (F12, or Ctrl+click): open the code where a name is defined.
@@ -456,6 +490,10 @@ class App:
             focus = self.root.focus_get()
         except KeyError:
             focus = None
+        editor = self.current_editor()
+        if editor is not None and editor.code.completions.topic is not None:  # what's chosen in the completion list
+            self.show_topic(editor.code.completions.topic)
+            return
         form = self.form
         prop = self.properties.prop_with_focus(focus)
         place = self._panel_with(focus)
@@ -510,8 +548,7 @@ class App:
         finally:
             self.root.configure(cursor="")
         if isinstance(found, tuple):  # one of the form's controls or menu items
-            kind, name, type_name = found
-            return helptext.control(type_name, name) if kind == "control" else helptext.menu_item(name)
+            return self._own_topic(found)
         return found or helptext.Topic(word or "Help", "", f"No help found for {word or 'that'}.")
 
     def format_document(self):

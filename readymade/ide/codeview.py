@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import keyword
 import re
+import textwrap
 import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -55,7 +56,10 @@ def _in_string(text):
 
 class CompletionList:
     """The list of completions under the cursor. Typing narrows it; Up/Down choose;
-    Enter or Tab accepts; Escape, clicking elsewhere or leaving the window closes it."""
+    Enter or Tab accepts; Escape, clicking elsewhere or leaving the window closes it. Help on
+    the chosen one shows beside it (the IDE answers on_describe with describe())."""
+
+    _REST = 120  # milliseconds a choice rests before its help is asked for (Down may be held)
 
     def __init__(self, code):
         self.code = code
@@ -63,6 +67,12 @@ class CompletionList:
         self.items = []
         self.shown = []
         self.start = None  # where the name being completed begins
+        self.panel = None  # the help beside the list
+        self.topic = None  # what it shows
+        self.on_describe = None  # on_describe(name) asks for help on a completion
+        self.wanted = None  # the completion whose help was asked for last
+        self._topics = {}  # name -> its help, or None if there's none (for this list)
+        self._asking = None
 
     def is_open(self):
         return self.window is not None
@@ -70,6 +80,8 @@ class CompletionList:
     def open(self, items, start):
         self.items = items
         self.start = start
+        self._topics = {}
+        self.wanted = None
         if self.window is None:
             self.window = tk.Toplevel(self.code)
             self.window.overrideredirect(True)
@@ -80,6 +92,7 @@ class CompletionList:
                                       highlightthickness=1)
             self.listbox.pack(fill=tk.BOTH, expand=True)
             self.listbox.bind("<Double-Button-1>", lambda e: self.accept())
+            self.listbox.bind("<<ListboxSelect>>", lambda e: self._chose())  # (by a click)
         self.refresh()
 
     def refresh(self):
@@ -93,7 +106,8 @@ class CompletionList:
         if typed and not typed.isidentifier():
             return self.close()
         self.shown = sorted((c for c in self.items if c.name.lower().startswith(typed.lower())),
-                            key=lambda c: (c.name.startswith("_"), not c.name.startswith(typed)))
+                            key=lambda c: (not typed and not c.name.endswith("="),  # (in a call: its arguments first)
+                                           c.name.startswith("_"), not c.name.startswith(typed)))
         if not self.shown or (len(self.shown) == 1 and self.shown[0].name == typed):
             return self.close()
         chosen = self.listbox.curselection()
@@ -111,6 +125,7 @@ class CompletionList:
             x, y, _, height = place
             self.window.geometry(f"+{text.winfo_rootx() + x}+{text.winfo_rooty() + y + height}")
             self.window.lift()
+        self._chose()
 
     def move(self, step):
         current = self.listbox.curselection()
@@ -118,6 +133,89 @@ class CompletionList:
         self.listbox.selection_clear(0, tk.END)
         self.listbox.selection_set(index)
         self.listbox.see(index)
+        self._chose()
+
+    # ----- the help beside it -----
+
+    def _chose(self):
+        """Another one's chosen: show its help, asking for it if need be."""
+        current = self.listbox.curselection()
+        name = self.shown[current[0]].name if current else None
+        if name is not None and name == self.wanted and name not in self._topics:
+            return  # asked already
+        self.wanted = name
+        if self._asking is not None:
+            self.code.after_cancel(self._asking)
+            self._asking = None
+        if name in self._topics:
+            self._show_help(self._topics[name])
+        elif name is not None and self.on_describe:
+            self._asking = self.code.after(self._REST, lambda: self._ask(name))
+
+    def _ask(self, name):
+        self._asking = None
+        self.on_describe(name)
+
+    def describe(self, name, topic):
+        """The answer to on_describe: a completion's help (a Topic), or None."""
+        if self.window is None:
+            return
+        self._topics[name] = topic
+        if name == self.wanted:
+            self._show_help(topic)
+
+    def _show_help(self, topic):
+        self.topic = topic
+        if topic is None:
+            return self._hide_help()
+        theme = self.code.theme
+        if self.panel is None:
+            self.panel = tk.Toplevel(self.code)
+            self.panel.withdraw()
+            self.panel.overrideredirect(True)
+            self.help = tk.Text(self.panel, width=self._WIDTH, font=MONO, wrap="word", padx=6, pady=4, takefocus=False, cursor="arrow",
+                                bg=theme.background, fg=theme.foreground, highlightthickness=1, relief="flat")
+            self.help.tag_configure("title", foreground=theme.tokens.get("function"))
+            self.help.tag_configure("quiet", foreground=theme.number)
+            self.help.bind("<Button-1>", lambda e: "break")  # (the keyboard stays in the code)
+            self.help.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
+            self.more = tk.Label(self.panel, text="F1: all of it, in the Help tab", anchor="w", padx=6,
+                                 bg=theme.gutter, fg=theme.number_current)
+        text = self.help
+        text.configure(state=tk.NORMAL)
+        text.delete("1.0", tk.END)
+        text.insert("1.0", topic.title, "title", f"  {topic.subtitle}\n", "quiet", topic.text)
+        # Counted from the text (its font is fixed-width): Tk can't until the window has been shown.
+        lines = sum(len(textwrap.wrap(line, self._WIDTH, break_on_hyphens=False)) or 1
+                    for line in text.get("1.0", "end -1c").split("\n"))
+        text.configure(state=tk.DISABLED, height=min(self._MOST, lines))
+        if lines > self._MOST:
+            self.more.pack(side=tk.BOTTOM, fill=tk.X)
+        else:
+            self.more.pack_forget()
+        self._place_help()
+
+    _MOST = 14  # lines of help shown
+    _WIDTH = 60  # characters
+
+    def _place_help(self):
+        """Right of the list; left of it if there isn't room there."""
+        self.window.update_idletasks()
+        self.panel.update_idletasks()
+        width = self.panel.winfo_reqwidth()
+        left, top = self.window.winfo_rootx(), self.window.winfo_rooty()
+        x = left + self.window.winfo_width() + 2
+        edge = max(self.code.winfo_screenwidth(), self.code.winfo_vrootx() + self.code.winfo_vrootwidth())
+        if x + width > edge and left - width - 2 >= self.code.winfo_vrootx():
+            x = left - width - 2
+        self.panel.geometry(f"+{x}+{top}")
+        self.panel.deiconify()
+        self.panel.lift()
+
+    def _hide_help(self):
+        self.topic = None
+        if self.panel is not None:
+            self.panel.withdraw()
 
     def accept(self):
         """Put the chosen name in place of what's been typed. False if the list wasn't open."""
@@ -139,6 +237,13 @@ class CompletionList:
         """Close the list. True if it was open."""
         if self.window is None:
             return False
+        if self._asking is not None:
+            self.code.after_cancel(self._asking)
+            self._asking = None
+        if self.panel is not None:
+            self.panel.destroy()
+            self.panel = None
+        self.topic = self.wanted = None
         self.window.destroy()
         self.window = None
         return True

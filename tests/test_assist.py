@@ -130,3 +130,33 @@ def test_completion_of_arguments_an_overload_hides(tmp_path):
     assert complete('reader.read("a.csv", sep=s|)') == []  # a value, not an argument's name
     assert complete('reader.read("a.csv", sep=[1, s|])') == []
     assert complete('reader.read("s|")') == []
+
+
+@needs_jedi
+def test_describing_completions(tmp_path):
+    (tmp_path / "reader.py").write_text(
+        "from typing import overload\n\n\n"
+        "@overload\ndef read(path, *, chunksize: int, **kwds) -> list: ...\n\n\n"
+        "@overload\ndef read(path, *, chunksize: None = ..., **kwds) -> str: ...\n\n\n"
+        "def read(path, *, sep: str = ',', skiprows: int | None = None, chunksize=None):\n"
+        '    \"\"\"Read a file.\n\n    Parameters\n    ----------\n    skiprows : int, optional\n'
+        '        Lines to skip.\n    \"\"\"\n\n\n'
+        'class Box:\n    def __init__(self, width=3):\n        \"\"\"Args:\n            width: How wide.\n        \"\"\"\n',
+        encoding="utf-8")
+    assistant = assist.Assistant(Path(__file__).parent.parent)
+
+    def describe(code, chosen):
+        source = "import reader\nfrom readymade import Form\n\n\nclass Form1(Form):\n    def go(self):\n        " + code
+        prepared = assist.prepare(source, "Form1", [("Label", "Label1")])
+        return assistant.describe(prepared, 7, 8 + len(code), tmp_path / "Form1.py", tmp_path, None, chosen)
+
+    skiprows = describe("reader.read('a', ", "skiprows=")
+    assert (skiprows.title, skiprows.subtitle) == ("skiprows", "argument of read")
+    assert skiprows.text == "int, optional, default None\n\nLines to skip."
+    assert describe("reader.read('a', ", "sep=").text == "str, default ','\n\nRead a file."  # (nothing on sep itself)
+    assert describe("reader.Box(", "width=").text == "default 3\n\nHow wide."
+    read = describe("reader.", "read")
+    assert read.text.startswith("read(path, *, sep=',', skiprows=None, chunksize=None)\n\nRead a file.")
+    assert describe("self.", "Label1") == ("control", "Label1", "Label")
+    assert "The text it shows" in describe("self.Label1.", "text").text
+    assert describe("reader.", "nothing") is None and describe("", "if") is None

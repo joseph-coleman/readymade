@@ -1556,3 +1556,37 @@ def test_choosing_the_projects_python(app, tmp_path, monkeypatch):
     dialog.choice.current(0)
     dialog.ok()
     assert app.project.python() is None  # back to the default
+
+
+@needs_jedi
+def test_help_beside_the_completion_list(app):
+    from test_codeview import type_text
+
+    (app.project.folder / "reader.py").write_text(
+        'def read(path, sep=",", skiprows=None):\n    """Read.\n\n    Args:\n        sep: Between values.\n'
+        '        skiprows: ' + "Lines to skip at the top. " * 60 + '\n    """\n', encoding="utf-8")
+    form = form_with_code(app, "import reader\nfrom readymade import Form\n\n\nclass Form1(Form):\n"
+                               "    def Button1_click(self):\n        reader.read('a', )\n")
+    app.root.update()
+    code, completions = form.code, form.code.completions
+    code.text.focus_force()
+    code.text.mark_set("insert", "7.25")
+    code._ask_completions(manual=True)
+    assert wait_for(app, lambda: completions.topic is not None and completions.topic.title == "sep")
+    assert completions.panel.winfo_ismapped() and "Between values." in completions.help.get("1.0", "end")
+    assert not completions.more.winfo_ismapped()
+    assert int(completions.help.cget("height")) == 4  # its title, default, a blank line and what it's for
+    right_of_list = completions.window.winfo_rootx() + completions.window.winfo_width()
+    assert completions.panel.winfo_rootx() >= right_of_list or (
+        completions.panel.winfo_rootx() + completions.panel.winfo_width() <= completions.window.winfo_rootx())
+    code._up_down(1)
+    assert wait_for(app, lambda: completions.topic.title == "skiprows")
+    app.root.update()
+    assert completions.more.winfo_ismapped()  # there's more than fits: F1 shows it all
+    app.show_help()
+    assert app.help.title.cget("text") == "skiprows" and app.bottom.select() == str(app.help)
+    type_text(code, "sep")  # narrowed: its help is known, so it's there at once
+    assert completions.topic.title == "sep"
+    panel = completions.panel
+    code.text.event_generate("<Escape>")
+    assert not completions.is_open() and not panel.winfo_exists() and completions.topic is None
