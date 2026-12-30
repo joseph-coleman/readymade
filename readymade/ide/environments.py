@@ -3,9 +3,11 @@ adding and removing libraries with pip, and Make EXE (PyInstaller, in that envir
 
 from __future__ import annotations
 
+import contextlib
 import shutil
 import sys
 import tkinter as tk
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
@@ -13,8 +15,52 @@ from readymade import package
 from readymade.ide import PACKAGE_ROOT
 from readymade.ide.dialog import Dialog, ask_string
 from readymade.ide.makeexe import MakeExeDialog
-from readymade.project import ProjectError, describe_python, find_pythons, requirement_name
+from readymade.project import ProjectError, check_python, describe_python, find_pythons, requirement_name
 from readymade.ide.part import Part
+
+
+class PythonDialog(Dialog):
+    """Choose a Python from a list, or Browse for one (only a file that runs as Python is taken).
+    choices: [(label, interpreter, what choosing it gives on_ok)]. It closes unless on_ok
+    returns False."""
+
+    def __init__(self, app, title, prompt, choices, on_ok, chosen=0, ok="OK", folder=None):
+        super().__init__(app, title, padding=8)
+        self.on_ok = on_ok
+        self.folder = folder  # where Browse starts
+        with ThreadPoolExecutor(4) as pool:  # (each is run to ask its version, which is slow one by one)
+            versions = list(pool.map(describe_python, [python for _, python, _ in choices]))
+        self.choices = [(f"Python {version}   {label}", value) for version, (label, _, value) in zip(versions, choices)]
+        ttk.Label(self.body, text=prompt).pack(anchor="w", pady=(0, 2))
+        row = ttk.Frame(self.body)
+        row.pack(fill=tk.X)
+        self.choice = ttk.Combobox(row, values=[label for label, _ in self.choices], state="readonly", width=70)
+        self.choice.current(chosen)
+        self.choice.pack(side=tk.LEFT, fill=tk.X, expand=True)
+        ttk.Button(row, text="Browse...", command=self.browse).pack(side=tk.LEFT, padx=(4, 0))
+        self.add_buttons(ok=ok)
+        self.center_on(app.root)
+        self.choice.focus_set()
+        self.grab_set()
+
+    def browse(self):
+        kinds = {"filetypes": [("Python", "python*.exe pypy*.exe")]} if sys.platform == "win32" else {}
+        filename = filedialog.askopenfilename(parent=self, title="Choose a Python interpreter",
+                                              initialdir=self.folder, **kinds)
+        if not filename:
+            return
+        try:
+            version = check_python(filename)
+        except ProjectError as e:
+            messagebox.showerror("Python Interpreter", str(e), parent=self)
+            return
+        self.choices.append((f"Python {version}   {filename}", Path(filename)))
+        self.choice["values"] = [label for label, _ in self.choices]
+        self.choice.current(len(self.choices) - 1)
+
+    def ok(self):
+        if self.on_ok(self.choices[self.choice.current()][1]) is not False:
+            self.destroy()
 
 
 class Environments(Part):
@@ -35,14 +81,33 @@ class Environments(Part):
             self._python_info[str(path)] = describe_python(path)
         return f"Python {self._python_info[str(path)]}  ({where})"
 
+    @contextlib.contextmanager
+    def _looking(self):
+        """The busy cursor while the machine's Pythons are found and asked their versions."""
+        self.root.configure(cursor="watch")
+        self.root.update_idletasks()
+        try:
+            yield
+        finally:
+            self.root.configure(cursor="")
+
     def choose_python(self):
+        """Choose the Python that runs the project, from those on this machine or by browsing."""
         if self.project is None:
-            return
-        filename = filedialog.askopenfilename(
-            parent=self.root, title="Choose the project's Python interpreter", initialdir=self.project.folder
-        )
-        if filename:
-            self.set_python(Path(filename))
+            return None
+        chosen = self.project.local_settings().get("python")
+        current, where = self.project.python_choice()
+        own = self.project.venv_python().exists()
+        # The project's default first (None), then what's chosen now, if that's another, and the rest.
+        default = self.project.venv_python() if own else Path(sys.executable)
+        choices = [(f"{'.venv, in the project' if own else 'The Python readymade runs on'} (the default)", default, None)]
+        if chosen and where != ".venv":
+            choices.append((str(current), current, current))
+        listed = {str(python) for _, python, _ in choices}
+        with self._looking():
+            choices += [(str(python), python, python) for python in find_pythons() if str(python) not in listed]
+            return PythonDialog(self.app, "Python Interpreter", "Run this project with:", choices, self.set_python,
+                                chosen=1 if chosen and where != ".venv" else 0, folder=self.project.folder)
 
     def set_python(self, path):
         if self.project is None:
@@ -58,35 +123,18 @@ class Environments(Part):
         """Choose a Python to base the project's .venv on, then create it."""
         if self.project is None or not self.app.runner.idle():
             return
-        pythons = [(f"Python {describe_python(p)}   {p}", p) for p in find_pythons()]
-        dialog = Dialog(self.app, "Create Environment", padding=8)
-        ttk.Label(dialog.body, text="Make a .venv for this project from:").pack(anchor="w", pady=(0, 2))
-        row = ttk.Frame(dialog.body)
-        row.pack(fill=tk.X)
-        choice = ttk.Combobox(row, values=[label for label, _ in pythons], state="readonly", width=60)
-        choice.current(0)
-        choice.pack(side=tk.LEFT, fill=tk.X, expand=True)
-
-        def browse():
-            filename = filedialog.askopenfilename(parent=dialog, title="Choose a Python interpreter")
-            if filename:
-                pythons.append((f"Python {describe_python(filename)}   {filename}", Path(filename)))
-                choice["values"] = [label for label, _ in pythons]
-                choice.current(len(pythons) - 1)
-
-        def create():
-            base = pythons[choice.current()][1]
+        def create(base):
             if self.project.venv_python().parent.parent.exists() and not messagebox.askyesno(
                 "Create Environment", "The project already has a .venv. Replace it?", parent=dialog
             ):
-                return
-            dialog.destroy()
+                return False
+            dialog.destroy()  # (first, as creating it may ask something itself)
             self.create_environment(base)
+            return True
 
-        ttk.Button(row, text="Browse...", command=browse).pack(side=tk.LEFT, padx=(4, 0))
-        dialog.ok = create
-        dialog.add_buttons(ok="Create")
-        dialog.grab_set()
+        with self._looking():
+            dialog = PythonDialog(self.app, "Create Environment", "Make a .venv for this project from:",
+                                  [(str(python), python, python) for python in find_pythons()], create, ok="Create")
 
     def create_environment(self, base, then=None):
         """Make the project's .venv from the base interpreter with venv (or uv if venv

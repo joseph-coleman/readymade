@@ -18,6 +18,7 @@ A ttk Treeview shows it, with an editor placed over the cell being edited.
 
 from __future__ import annotations
 
+import bisect
 import csv
 import dataclasses
 import datetime
@@ -53,6 +54,8 @@ PADDING = 16  # a column's room around its text, in pixels
 NARROWEST = 30  # (a column's least width)
 ENTER_MOVES = ("down", "right", "left", "up", "stay")  # where Enter after an edit takes the cursor
 _ENTER_STEPS = {"down": (1, 0), "right": (0, 1), "left": (0, -1), "up": (-1, 0), "stay": (0, 0)}
+FILL_ALL = 300  # rows: a table of up to so many has all their text in the Treeview; a longer one, those near sight
+FILL_AROUND = 50  # and so many rows above and below those in sight, ready for a scroll
 UNDO_STEPS = 100  # how many of the user's changes Ctrl+Z can take back
 CURSOR_COLOR = "#2f6fd0"  # (the cell cursor, if the theme has no highlight color)
 _TRUE = {"true", "yes", "y", "1", "x", "on", "\u2713"}  # (and a check mark, as Windows and macOS show a tick)
@@ -1361,6 +1364,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._touched = {}  # id(row) -> row: rows the user changed, their rules not yet checked (rowinvalid)
         self._filter = None  # filter(row): the rows shown (None: all)
         self._in_view = []  # the rows shown, in order (their numbers)
+        self._in_tree = []  # the rows the Treeview has (as _in_view, once drawn), and...
+        self._filled = set()  # ...those of them with their text as it is now: the rest get it when scrolled to
         self._pinned = None  # a row the user's editing, shown though the filter wouldn't (till the cursor leaves)
         self._enabled = True
         self._sized = set()  # the columns whose widths are someone's (dragged, set, autosized); the rest share
@@ -1373,7 +1378,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         bar = ttk.Scrollbar(frame, command=self._tree.yview, style=f"{look}Vertical.TScrollbar")
         across = ttk.Scrollbar(frame, orient="horizontal", command=self._tree.xview,
                                style=f"{look}Horizontal.TScrollbar")
-        self._tree.configure(yscrollcommand=lambda first, last: (bar.set(first, last), self._follow()),
+        self._tree.configure(yscrollcommand=lambda first, last: (bar.set(first, last), self._fill(), self._follow()),
                              xscrollcommand=lambda first, last: self._scrolled_across(across, first, last))
         self._tree.grid(row=0, column=0, sticky="nsew")
         bar.grid(row=0, column=1, sticky="ns")
@@ -1466,13 +1471,16 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         if not formulas:
             return
         data, done, working = self._data, {}, []
+        plain = {}  # the other columns' values, each made once (a row formula asks for them row by row)
 
         def column_values(c):
             if c in done:
                 return done[c]
             kind = kinds[c]
             if kind.formula is None:
-                return [row[c] for row in data]
+                if c not in plain:
+                    plain[c] = [row[c] for row in data]
+                return plain[c]
             if c in working:  # (a formula reaching, by others, back to itself)
                 loop = working[working.index(c):] + [c]
                 raise ValueError("a circular reference: " + " \u2192 ".join(kinds[i].label for i in loop))
@@ -2544,26 +2552,65 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     def _refresh(self):
         tree = self._tree
-        chosen, before = tree.selection(), len(tree.get_children())
+        chosen, had_new = tree.selection(), tree.exists("new")
+        before = len(self._in_tree) + had_new
         self._recompute()
-        tree.delete(*tree.get_children())
         self._in_view = self._filtered()
-        for place, i in enumerate(self._in_view):
-            tree.insert("", "end", iid=str(i), values=self._shown(self._data[i]), tags=self._row_tags(place, self._data[i]))
-        if self._new_row():
+        self._put_rows(self._in_view)
+        if not self._new_row():
+            if tree.exists("new"):
+                tree.delete("new")
+        elif not tree.exists("new"):
             tree.insert("", "end", iid="new", values=[""] * len(self._kinds), tags=("new",))
+        self._filled.clear()
+        self._fill()
         last = len(self._data) if self._new_row() else len(self._data) - 1
         row = min(self._cur[0], max(last, 0))
         self._cur = (self._nearest(self._view_rows(), row), self._nearest(self._view_columns(), self._cur[1]))
         # The chosen rows stay chosen when only values changed (with rows added or gone, none are).
         here = self._iid(self._cur[0])
-        if chosen and len(tree.get_children()) == before:
-            tree.selection_set([i for i in chosen if tree.exists(i)])
+        if chosen:
+            same = len(self._in_tree) + self._new_row() == before
+            tree.selection_set([i for i in chosen if tree.exists(i)] if same else ())
         if tree.exists(here):
             tree.focus(here)
         self._check_sorted()
         self._paint_rows()
         self._follow()
+
+    def _put_rows(self, rows):
+        """Make the Treeview's rows these (the data's row numbers, which name them), blank till
+        _fill(). Those it has already stay: after a sort, all of them. (In one Tcl loop: a call
+        from Python for each takes most of a second for 100,000.)"""
+        tree, had = self._tree, self._in_tree
+        same = min(len(had), len(rows))
+        if had[:same] != rows[:same]:
+            same = 0  # (another filter, say: start again)
+        if len(had) > same:
+            tree.delete(*map(str, had[same:]))
+        if len(rows) > same:
+            if tree.exists("new"):  # (at the end, so out of the way: Tk counts from the top to any other place)
+                tree.delete("new")
+            tree.tk.call("foreach", "::readymade_row", tuple(rows[same:]), f"{tree} insert {{}} end -id $::readymade_row")
+        self._in_tree = list(rows)
+
+    def _fill(self):
+        """Put their text and colors in the rows in sight, and some around them (all, in a short
+        table), that haven't them as they are now. After a change, and as the table scrolls."""
+        tree, rows = self._tree, self._in_tree
+        first, last = 0, len(rows)
+        if last > FILL_ALL:
+            total = last + self._new_row()
+            top, bottom = tree.yview()
+            first = int(top * total)
+            # (Not all it says is in sight, before the table has its size.)
+            in_sight = min(int(bottom * total) + 1 - first, tree.winfo_height() // 10 + 1)
+            first, last = max(first - FILL_AROUND, 0), min(first + in_sight + FILL_AROUND, last)
+        for place in range(first, last):
+            i = rows[place]
+            if i not in self._filled and i < len(self._data):
+                self._filled.add(i)
+                tree.item(str(i), values=self._shown(self._data[i]), tags=self._row_tags(place, self._data[i]))
 
     def _row_tags(self, i, row):
         """A row's tags: every other one shaded, unless it has a backcolor; its colors, if any."""
@@ -2590,8 +2637,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             self._row_colors[id(values)] = (values, back, fore)  # (holding the row: its id stays its own)
         else:
             self._row_colors.pop(id(values), None)
-        if self._tree.exists(str(index)):  # (just this row: a loop coloring many stays quick)
-            self._tree.item(str(index), tags=self._row_tags(self._tree.index(str(index)), values))
+        if index in self._filled:  # (just this row: a loop coloring many stays quick; the rest, when scrolled to)
+            self._tree.item(str(index), tags=self._row_tags(bisect.bisect_left(self._in_tree, index), values))
 
     def _check_sorted(self):
         """After a change: if the rows aren't in their sorted order now, the header's arrow goes."""
@@ -2616,7 +2663,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             self._show_row(row)
 
     def _show_row(self, row):
-        if self._tree.exists(str(row)):
+        if row in self._filled:  # (the rest get their text when scrolled to)
             self._tree.item(str(row), values=self._shown(self._data[row]))
         self._check_sorted()
 

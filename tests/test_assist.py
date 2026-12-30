@@ -105,3 +105,28 @@ def test_completion_in_a_control_array(tmp_path):
     assert complete(7, 21) == ["add"]  # self.Digit.ad|: the array
     # F1 and Go to Definition on self.Digit: its first control (the designer selects it; help shows index)
     assert assistant.help(prepared, 6, 17, tmp_path / "Form1.py", tmp_path, None) == ("control", "Digit[0]", "Button")
+
+
+@needs_jedi
+def test_completion_of_arguments_an_overload_hides(tmp_path):
+    # As pandas 3 declares read_csv: most arguments are only in the function itself, after its overloads.
+    (tmp_path / "reader.py").write_text(
+        "from typing import overload\n\n\n"
+        "@overload\ndef read(path, *, chunksize: int, **kwds) -> list: ...\n\n\n"
+        "@overload\ndef read(path, *, chunksize: None = ..., **kwds) -> str: ...\n\n\n"
+        "def read(path, *, sep=',', skiprows=None, skipfooter=0, chunksize=None):\n    return path\n", encoding="utf-8")
+    assistant = assist.Assistant(Path(__file__).parent.parent)
+
+    def complete(call):  # at the | in it
+        source = "import reader\n\nx = 1\n" + call.replace("|", "")
+        before = ("import reader\n\nx = 1\n" + call).split("|")[0]
+        found = assistant.complete(assist.prepare(source), before.count("\n") + 1, len(before.split("\n")[-1]),
+                                   tmp_path / "main.py", tmp_path, None)
+        return [c.name for c in found if c.name.endswith("=")]
+
+    assert complete('reader.read("a.csv", |)') == ["chunksize=", "sep=", "skipfooter=", "skiprows="]
+    assert complete('reader.read("a.csv", sk|)') == ["skipfooter=", "skiprows="]
+    assert complete('reader.read("a.csv",\n            sep=";", s|)') == ["skipfooter=", "skiprows="]  # sep is given
+    assert complete('reader.read("a.csv", sep=s|)') == []  # a value, not an argument's name
+    assert complete('reader.read("a.csv", sep=[1, s|])') == []
+    assert complete('reader.read("s|")') == []

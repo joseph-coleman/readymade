@@ -1472,3 +1472,87 @@ def test_the_make_exe_dialog(app, monkeypatch):
     dialog = real()  # the choices come back next time
     assert dialog.fields["company"].get() == "Tea & Co" and dialog.one_folder.get() is True
     dialog.destroy()
+
+
+def test_closing_documents_by_their_tabs(app, tmp_path):
+    library = tmp_path / "common.py"
+    library.write_text("x = 1\n", encoding="utf-8")
+    form, viewer = app.form, app.open_code(library)
+    app.project.add_module("tools")
+    module = app.open_module("tools")
+    app.root.update()
+    tabs = app.documents
+
+    def cross(editor):
+        number = tabs.index(editor.frame)
+        across = [x for x in range(tabs.winfo_width()) if tabs.cross_at(x, 12) == number]
+        whole = [x for x in range(tabs.winfo_width()) if tabs.tab_at(x, 12) == number]
+        assert across[-1] == whole[-1] and len(across) < len(whole) / 2  # its right end
+        return across[len(across) // 2]
+
+    def click(x, button=1):
+        tabs.event_generate(f"<ButtonPress-{button}>", x=x, y=12)
+        tabs.event_generate(f"<ButtonRelease-{button}>", x=x, y=12)
+        app.root.update()
+
+    x = cross(viewer)
+    click(x - 30)  # its name: shown, not closed
+    assert app.current_editor() is viewer
+    tabs.select(module.frame)
+    click(x)
+    assert app.editors == [form, module] and app.current_editor() is module  # (the one in front stays there)
+    if app.root.tk.call("tk", "windowingsystem") != "aqua":
+        click(cross(module) - 30, button=2)
+        assert app.editors == [form]
+    app.open_code(library)
+    menu = tabs.build_menu(0)
+    menu.invoke("Close Others")
+    app.root.update()
+    assert app.editors == [form]
+    assert tabs.build_menu(0).entrycget("Close Others", "state") == "disabled"
+
+
+def test_ctrl_w_closes_read_only_code(app, tmp_path):
+    (tmp_path / "common.py").write_text("x = 1\n", encoding="utf-8")
+    viewer = app.open_code(tmp_path / "common.py")
+    app.root.update()
+    viewer.code.text.focus_force()
+    app.root.update()
+    viewer.code.text.event_generate(menus.bound_sequence("Ctrl+W"))
+    app.root.update()
+    assert viewer not in app.editors
+
+
+def test_choosing_the_projects_python(app, tmp_path, monkeypatch):
+    from readymade.ide import environments
+
+    other = tmp_path / "other" / "python3"
+    monkeypatch.setattr(environments, "find_pythons", lambda: [Path(sys.executable), other])
+    monkeypatch.setattr(environments, "describe_python", lambda path: "3.14.0")
+    monkeypatch.setattr(environments, "check_python", lambda path: picked_check(path))
+    errors, picked = [], []
+
+    def picked_check(path):
+        if Path(path).name == "data.csv":
+            raise environments.ProjectError("data.csv isn't a Python interpreter.")
+        return "3.12.1"
+
+    monkeypatch.setattr(environments.messagebox, "showerror", lambda title, text, **k: errors.append(text))
+    monkeypatch.setattr(environments.filedialog, "askopenfilename", lambda **k: picked.pop())
+
+    dialog = app.envs.choose_python()
+    assert "the default" in dialog.choice.get() and len(dialog.choices) == 2  # (the IDE's own isn't listed twice)
+    picked.append(str(tmp_path / "data.csv"))
+    dialog.browse()
+    assert errors == ["data.csv isn't a Python interpreter."] and "the default" in dialog.choice.get()
+    picked.append(str(tmp_path / "new" / "python3"))
+    dialog.browse()
+    assert "3.12.1" in dialog.choice.get()
+    dialog.ok()
+    assert app.project.python() == tmp_path / "new" / "python3" and not dialog.winfo_exists()
+
+    dialog = app.envs.choose_python()
+    assert str(tmp_path / "new" / "python3") in dialog.choice.get()  # what's chosen now
+    dialog.choice.current(0)
+    dialog.ok()
+    assert app.project.python() is None  # back to the default

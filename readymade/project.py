@@ -118,7 +118,8 @@ class Project:
         .venv, else (None, None), meaning the IDE's own Python."""
         chosen = self.local_settings().get("python")
         if chosen:
-            return self.folder / chosen, chosen  # an absolute path replaces the folder
+            path = self.folder / chosen  # (an absolute path replaces the folder)
+            return path, ".venv" if self._is_venv_python(path) else chosen
         # Only this platform's layout: a folder shared between Windows and WSL may hold the other's .venv.
         if self.venv_python().exists():
             return self.venv_python(), ".venv"
@@ -154,6 +155,12 @@ class Project:
         """Where the project's .venv puts its interpreter on this platform."""
         return self.folder / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
 
+    def _is_venv_python(self, path):
+        """Whether an interpreter is the project's .venv's, by any of its names (python3, pythonw.exe)."""
+        def folder(python):
+            return os.path.normcase(os.path.abspath(Path(python).parent))
+        return folder(path) == folder(self.venv_python()) and _named_python(path)
+
     @property
     def dependencies(self):
         return list(self.settings().get("project", {}).get("dependencies", []))
@@ -170,7 +177,10 @@ class Project:
 
     def set_python(self, path):
         """Use the interpreter at path on this machine (None: back to .venv or the IDE's Python).
-        Paths inside the project are stored relative to it, so the project can move."""
+        Paths inside the project are stored relative to it, so the project can move. Its own
+        .venv is what it uses anyway, so choosing that is None too."""
+        if path is not None and self._is_venv_python(path) and self.venv_python().exists():
+            path = None
         if path is not None:
             path = Path(os.path.abspath(path))  # not resolve(): a venv's python is a symlink that must stay one
             if path.is_relative_to(self.folder):
@@ -585,6 +595,23 @@ def _py_launcher_pythons():
     except (OSError, subprocess.TimeoutExpired):
         return []
     return [Path(p) for p in re.findall(r"(?m)([A-Za-z]:\\.*?\.exe)\s*$", listing)]
+
+
+def _named_python(path):
+    return re.match(r"(python|pypy)[\d.]*w?(\.exe)?$", Path(path).name, re.IGNORECASE) is not None
+
+
+def check_python(path):
+    """describe_python() for a file someone picked, or a ProjectError if it isn't a Python
+    interpreter. Something not named like one isn't run to find out (it could be any program)."""
+    path = Path(path)
+    example = "python.exe" if os.name == "nt" else "python3"
+    if not _named_python(path):
+        raise ProjectError(f"{path.name} isn't a Python interpreter. Choose a file like {example}.")
+    said = describe_python(path)
+    if not said[:1].isdigit():
+        raise ProjectError(f"{path} doesn't run as a Python interpreter.")
+    return said
 
 
 def describe_python(path):

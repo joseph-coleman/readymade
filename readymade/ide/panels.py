@@ -218,7 +218,7 @@ class ProjectExplorer(ttk.Frame):
         if row == "python":
             python, where = app.envs.python()
             return (f"The Python that runs the program: {python or 'the one running readymade'}.\n"
-                    "Double-click to choose another; right-click to create an environment (.venv) for the project.")
+                    "Double-click to choose another; right-click for the default again, or to create an environment (.venv) for the project.")
         if row == "libraries":
             return ("The libraries the program uses (pyproject.toml's dependencies), installed in its environment.\n"
                     "Double-click to add one; right-click one to remove it.")

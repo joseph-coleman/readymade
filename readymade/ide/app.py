@@ -30,6 +30,7 @@ from readymade.ide import PACKAGE_ROOT, assist, helptext, menubar, options
 from readymade.ide.debugcontrol import DebugControl
 from readymade.ide.dialog import ask_string
 from readymade.ide.debugging import DebugSession
+from readymade.ide.documenttabs import DocumentTabs
 from readymade.ide.editors import FormEditor, ModuleEditor, ViewerEditor
 from readymade.ide.environments import Environments
 from readymade.ide.find import FindBar, FindInFilesPanel
@@ -79,7 +80,7 @@ class App:
         outer.pack(fill=tk.BOTH, expand=True)
         top = ttk.PanedWindow(outer, orient=tk.HORIZONTAL)
         self.toolbox = Toolbox(top, on_double_click=lambda t: self.form and self.form.add_control_centered(t))
-        self.documents = ttk.Notebook(top)
+        self.documents = DocumentTabs(top, on_close=self.close_tabs)
         self.documents.bind("<<NotebookTabChanged>>", self.tab_changed)
         side = ttk.PanedWindow(top, orient=tk.VERTICAL)
         self.explorer = ProjectExplorer(side, self)
@@ -598,7 +599,7 @@ class App:
 
     def add_tab(self, editor):
         self.editors.append(editor)
-        self.documents.add(editor.frame, text=editor.title())
+        self.documents.add_document(editor.frame, editor.title())
         if editor.plain:
             return  # another file, like a README: plain text
         editor.code.on_complete = lambda code, manual: self.complete(editor, manual)
@@ -655,6 +656,12 @@ class App:
         if self.project is not None:
             self.linter.check_project()  # its problems are now the saved file's
         return True
+
+    def close_tabs(self, frames):
+        """Close the documents of these tabs, asking to save changes; Cancel stops there."""
+        for editor in [e for e in self.editors if e.frame in frames]:
+            if not self.close_document(editor):
+                return
 
     def _close_all(self):
         if any(e.is_dirty() for e in self.editors):

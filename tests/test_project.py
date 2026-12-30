@@ -13,7 +13,7 @@ import pytest
 
 from readymade import forms, formfile
 from readymade.controls import REGISTRY
-from readymade.project import Project, ProjectError, add_dependency, describe_python, find_pythons, requirement_name, set_setting
+from readymade.project import Project, ProjectError, add_dependency, check_python, describe_python, find_pythons, requirement_name, set_setting
 
 ROOT = Path(__file__).parent.parent
 
@@ -340,3 +340,33 @@ def test_renaming_a_module_reaches_code_in_folders(tmp_path):
     (project.folder / "pkg" / "tools.py").write_text("import helpers\n\nhelpers.x\n")
     changed = project.rename_module("helpers", "common")
     assert changed == {project.folder / "pkg" / "tools.py": "import common\n\ncommon.x\n"}
+
+
+@needs_tomllib
+def test_choosing_the_projects_own_venv_is_the_default(tmp_path):
+    project = Project.create(tmp_path / "p")
+    venv_python = project.venv_python()
+    venv_python.parent.mkdir(parents=True)
+    venv_python.write_text("")
+    project.set_python(venv_python)
+    assert "python" not in project.local_settings() and project.python_choice() == (venv_python, ".venv")
+    stored = venv_python.relative_to(project.folder).as_posix()
+    project.set_local_setting("python", stored)  # as it was stored before
+    assert project.python_choice() == (venv_python, ".venv")
+    project.set_python(venv_python.parent / "activate")  # (not a Python: not taken for it)
+    assert project.python_choice()[1] != ".venv"
+
+
+def test_only_a_python_can_be_picked(tmp_path):
+    assert check_python(sys.executable) == describe_python(sys.executable)
+    ran = tmp_path / "ran"
+    program = tmp_path / "setup.exe"
+    program.write_text(f"#!/bin/sh\ntouch '{ran}'\n")
+    program.chmod(0o755)
+    with pytest.raises(ProjectError, match="setup.exe isn't a Python interpreter"):
+        check_python(program)
+    assert not ran.exists()  # it wasn't run to find out
+    pretender = tmp_path / ("python.exe" if os.name == "nt" else "python3")
+    pretender.write_text("not a program")
+    with pytest.raises(ProjectError, match="doesn't run as a Python"):
+        check_python(pretender)

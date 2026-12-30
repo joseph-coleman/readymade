@@ -1455,3 +1455,82 @@ def test_computed_columns(make_form):
     cols["Total"].formula = None  # (no formula now: its values stay, editable)
     table[0, "Total"] = 1
     assert table[0, "Total"] == D("1.00")
+
+
+# ----- long tables: only the rows near sight have their text in the Treeview -----
+
+def in_sight(table):
+    """What each row in sight shows, checked to be its data's: the rows' numbers."""
+    tree, rows = table._tree, []
+    for y in range(0, tree.winfo_height(), 5):
+        iid = tree.identify_row(y)
+        if iid and iid != "new" and iid not in rows:
+            rows.append(iid)
+    assert rows
+    for iid in rows:
+        row = table._data[int(iid)]
+        assert list(map(str, tree.item(iid, "values"))) == table._shown(row), iid
+        odd = table._in_view.index(int(iid)) % 2
+        back = table.rows[int(iid)].backcolor
+        assert tree.item(iid, "tags") == ((f"color {back} ",) if back else ("odd",) if odd else "")
+    return [int(iid) for iid in rows]
+
+
+@pytest.mark.usefixtures("display")
+def test_a_long_table_shows_its_rows_wherever_its_scrolled(make_form):
+    form = make_form()
+    table, tree = form.Stock, form.Stock._tree
+    count = 5000
+    table.rows = [[f"Item {i * 7919 % count}", i, i % 9, i % 2 == 0, "SML"[i % 3], None] for i in range(count)]
+    settle(form)
+    assert in_sight(table)[0] == 0 and len(table._filled) < 300
+    tree.yview_moveto(0.5)
+    settle(form)
+    middle = in_sight(table)
+    assert 2400 < middle[0] < 2600
+    table.sort("Item")  # (the view stays where it was, with other rows' values)
+    settle(form)
+    assert in_sight(table) == middle
+    table[middle[1], "Price"] = 77
+    table.rows[middle[2]].backcolor = "#ffe0e0"
+    table.rows[4000].backcolor = "#e0ffe0"  # (out of sight: colored when it's scrolled to)
+    settle(form)
+    assert in_sight(table) == middle
+    table.current = (4000, 0)
+    settle(form)
+    assert 4000 in in_sight(table)
+    del table.rows[10]
+    table.rows.append(["Last", 1, 1, True, "S", None])
+    table.current = (count - 1, 0)
+    settle(form)
+    assert count - 1 in in_sight(table) and tree.exists("new") and tree.index("new") == count
+    table.filter = lambda row: row["Size"] == "M"
+    settle(form)
+    assert all(table._data[i][4] == "M" for i in in_sight(table)) and len(tree.get_children()) == len(table.shown) + 1
+    table.filter = None
+    table.columns["Total"].formula = lambda row: row["Price"] * row["Qty"]
+    settle(form)
+    assert in_sight(table)
+    table.rows = ROWS
+    settle(form)
+    assert in_sight(table) == [0, 1, 2] and tree.get_children() == ("0", "1", "2", "new")
+    table.addable = False
+    assert tree.get_children() == ("0", "1", "2")
+
+
+@pytest.mark.usefixtures("display")
+def test_row_formulas_take_time_by_the_row_not_its_square(make_form):
+    reads = [0]
+
+    class Counted(list):
+        def __getitem__(self, index):
+            reads[0] += 1
+            return super().__getitem__(index)
+
+    table = make_form().Stock
+    table.rows = [["A", 2, 3, True, "S", None]] * 400
+    table._data = [Counted(row) for row in table._data]
+    table.columns["Total"].formula = lambda row: row["Price"] * row["Qty"]
+    reads[0] = 0
+    table._recompute()
+    assert table._data[7][5] == 6 and reads[0] < 400 * 10

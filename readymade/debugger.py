@@ -152,6 +152,7 @@ class Debugger(bdb.Bdb):
         super().__init__()
         self.channel = channel
         self.folder = os.path.normcase(str(Path(folder).resolve()))
+        self._environment = os.path.normcase(str(Path(sys.prefix).resolve()))
         self.break_on_errors = True
         self.pause_requested = False
         self._in_project = {}  # file name -> whether it's one of the project's
@@ -182,8 +183,15 @@ class Debugger(bdb.Bdb):
                 path = "" if name.startswith("<") else os.path.normcase(str(Path(name).resolve()))
             except (OSError, ValueError):
                 path = ""
-            found = self._in_project[name] = path.startswith(self.folder + os.sep)
+            found = self._in_project[name] = path.startswith(self.folder + os.sep) and not self._is_library(path)
         return found
+
+    def _is_library(self, path):
+        """Whether a file in the project's folder is an installed library's, not the project's own:
+        in its environment (.venv, or another name: the Python running this), or a hidden folder."""
+        folders = path[len(self.folder) + 1:].split(os.sep)[:-1]
+        return ("site-packages" in folders or any(folder.startswith(".") for folder in folders)
+                or (self._environment.startswith(self.folder + os.sep) and path.startswith(self._environment + os.sep)))
 
     def stop_here(self, frame):
         return self.in_project(frame) and super().stop_here(frame)

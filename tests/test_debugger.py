@@ -448,3 +448,25 @@ def test_changing_a_variable_while_paused(tmp_path, shop):
         assert result == 30 and notes == []
     else:
         assert result == 1 and "before Python 3.13" in notes[0]
+
+
+@pytest.mark.parametrize("library", [".venv/lib/site-packages/lib/common.py", "env/Lib/site-packages/lib/common.py",
+                                     "env/Lib/json/common.py"])
+def test_an_error_in_a_library_in_the_projects_environment_pauses_in_the_projects_code(tmp_path, monkeypatch, library):
+    monkeypatch.setattr(sys, "prefix", str(tmp_path / "env"))
+    files = {tmp_path / library: "def read(path):\n    raise FileNotFoundError(path)\n",
+             tmp_path / "data" / "loader.py": "def load(read):\n    return read('sales.csv')\n"}
+    loaded = []
+    for path, code in files.items():
+        path.parent.mkdir(parents=True)
+        path.write_text(code, encoding="utf-8")
+        names = {}
+        exec(compile(code, str(path), "exec"), names)
+        loaded.append(names)
+    ide = PretendIDE()
+    dbg = make(tmp_path, ide)
+    try:
+        loaded[1]["load"](loaded[0]["read"])
+    except FileNotFoundError as error:
+        dbg.post_mortem(error)
+    assert [f["function"] for f in ide.paused()[0]["stack"]] == ["load"]  # (in a package's folder: still the project's)

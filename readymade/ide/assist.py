@@ -17,8 +17,12 @@ found in the added lines is reported as that control or menu item.
 
 from __future__ import annotations
 
+import ast
+import functools
+import io
 import re
 import threading
+import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -116,10 +120,20 @@ class Assistant:
         """Completions at (line, column) of the editor's code (lines from 1, columns from 0)."""
         with self._lock:
             try:
-                found = self._script(prepared, path, folder, python).complete(prepared.to_jedi(line), column)
+                script = self._script(prepared, path, folder, python)
+                found = script.complete(prepared.to_jedi(line), column)
             except Exception:  # Jedi can fail on unusual code; then there's simply nothing to offer
                 return []
-        return [Completion(c.name, c.type) for c in found if not c.name.startswith(_HIDDEN)]
+            items = [Completion(c.name, c.type) for c in found if not c.name.startswith(_HIDDEN)]
+            try:
+                more = _overloaded_arguments(script, prepared.source, prepared.to_jedi(line), column, path)
+            except Exception:
+                more = []
+        have = {item.name for item in items}
+        more = [Completion(name, "param") for name in more if name not in have]
+        if more:
+            items = sorted(items + more, key=lambda c: (c.name.startswith("__"), c.name.startswith("_"), c.name.lower()))
+        return items
 
     def help(self, prepared, line, column, path, folder, python):
         """Help on the name at (line, column): a Topic, ("control", name, type) or ("menu", name, ...)
@@ -166,6 +180,86 @@ class Assistant:
             return Definition("builtin", target.name)
         line = prepared.from_jedi(target.line) if Path(target.module_path) == Path(path) else target.line
         return Definition("file", target.name, Path(target.module_path), line, target.column)
+
+
+# ----- the arguments of overloaded functions -----
+#
+# A function can be declared several times for type checkers (@overload), then once for real. Jedi
+# reads only the declarations, and those may leave most arguments to **kwds: pandas 3's read_csv
+# names 3 there and about 50 in the function itself. So the function's own are read from its code.
+
+def _overloaded_arguments(script, source, line, column, path):
+    """["skiprows=", ...]: arguments of the call around (line, column) that Jedi doesn't know."""
+    lines = source.split("\n")
+    typed = re.search(r"\w*$", lines[line - 1][:column]).group()
+    names, seen = {}, set()
+    for signature in script.get_signatures(line, column):
+        if not any(p.kind.name == "VAR_KEYWORD" for p in signature.params) or signature.line is None:
+            continue
+        where = (signature.module_path, signature.line)
+        if where in seen:
+            continue
+        seen.add(where)
+        first, start = signature.bracket_start
+        before = "\n".join([*lines[: line - 1], lines[line - 1][: column - len(typed)]])
+        call = "\n".join(before.split("\n")[first - 1:])[start:]  # from its bracket to the name being typed
+        given = _arguments_given(call)
+        if given is None:
+            return []
+        if signature.module_path is None or Path(signature.module_path) == Path(path):
+            tree = ast.parse(source)
+        else:
+            tree = _parsed(str(signature.module_path), Path(signature.module_path).stat().st_mtime_ns)
+        known = {p.name for p in signature.params}  # (Jedi offers these itself, if they aren't given yet)
+        names.update((f"{name}=", None) for name in _own_arguments(tree, signature.name, signature.line)
+                     if name not in known | given and name.lower().startswith(typed.lower()))
+    return list(names)
+
+
+def _arguments_given(call):
+    """The names given by keyword in the start of a call, like `("a.csv", sep=";", `, or None if
+    its end isn't where another argument begins."""
+    given, tokens, depth = set(), [], 0
+    try:
+        for token in tokenize.generate_tokens(io.StringIO(call).readline):
+            if token.type not in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT,
+                                  tokenize.ENDMARKER):
+                tokens.append((token.type, token.string))
+    except (tokenize.TokenError, SyntaxError) as error:
+        if "string" in str(error):
+            return None  # inside a string
+        # (otherwise: the call isn't finished yet)
+    for i, (kind, text) in enumerate(tokens):
+        if kind == tokenize.OP and text in "([{":
+            depth += 1
+        elif kind == tokenize.OP and text in ")]}":
+            depth -= 1
+        elif text == "=" and depth == 1 and tokens[i - 1][0] == tokenize.NAME:
+            given.add(tokens[i - 1][1])
+    return given if depth == 1 and tokens[-1][1] in ("(", ",") else None
+
+
+@functools.lru_cache(maxsize=8)
+def _parsed(path, _modified):
+    return ast.parse(Path(path).read_bytes())
+
+
+def _own_arguments(tree, name, line):
+    """The arguments a function takes by name, given one of its @overload declarations (the one on
+    a line): those of the function itself, which follows them."""
+    for parent in ast.walk(tree):
+        body = getattr(parent, "body", None)
+        if not isinstance(body, list):  # (a lambda's body is an expression)
+            continue
+        same = [node for node in body
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name]
+        if any(node.lineno == line and _is_overload(node) for node in same):
+            return [arg.arg for node in same if not _is_overload(node) for arg in node.args.args + node.args.kwonlyargs]
+    return []
+
+
+def _is_overload(function):
+    return any(ast.unparse(decorator).split(".")[-1] == "overload" for decorator in function.decorator_list)
 
 
 def _docs_url(kind, full):
