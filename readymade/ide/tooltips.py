@@ -25,6 +25,7 @@ def tip(widget, text):
     widget.bind("<Enter>", lambda e: _wait(widget, text), add="+")
     for sequence in ("<Leave>", "<ButtonPress>"):
         widget.bind(sequence, lambda e: hide(), add="+")
+    widget.bind("<Destroy>", lambda e: _forget(widget), add="+")
 
 
 def dynamic(widget, text_at):
@@ -49,6 +50,7 @@ def dynamic(widget, text_at):
     widget.bind("<Motion>", moved, add="+")
     for sequence in ("<Leave>", "<ButtonPress>"):
         widget.bind(sequence, gone, add="+")
+    widget.bind("<Destroy>", lambda e: _forget(widget), add="+")
 
 
 def _wait(widget, text):
@@ -87,6 +89,13 @@ def hide():
         except tk.TclError:
             pass
         _Tip.window = None
+
+
+def _forget(widget):
+    """widget is going: a tip waiting to show for it mustn't be left to Tk (see _Tip.forget in
+    readymade.controls.base)."""
+    if _Tip.job is not None and _Tip.job[0] is widget:
+        hide()
 
 
 def text_of(widget):

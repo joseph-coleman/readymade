@@ -269,18 +269,24 @@ def collect_garbage_on(root, every=1000):
     Reference counting still frees most things straight away."""
     gc.disable()
     count = 0
+    waiting = None  # the after() id of the next one
 
     def collect():
-        nonlocal count
+        nonlocal count, waiting
         count += 1
         gc.collect(2 if count % 10 == 0 else 1)
         try:
-            root.after(every, collect)
+            waiting = root.after(every, collect)
         except tk.TclError:
             pass  # the window has closed
 
-    root.after(every, collect)
-    root.bind("<Destroy>", lambda e: gc.enable() if e.widget is root else None, add="+")
+    def closed(e):
+        if e.widget is root:
+            gc.enable()
+            root.after_cancel(waiting)  # (Tk would keep it, and complain that its command's gone)
+
+    waiting = root.after(every, collect)
+    root.bind("<Destroy>", closed, add="+")
 
 
 def shutdown():

@@ -30,6 +30,7 @@ from contextlib import contextmanager
 import operator
 import re
 import sqlite3
+import sys
 import tkinter as tk
 from collections.abc import MutableSequence, Sequence
 from dataclasses import dataclass
@@ -53,6 +54,7 @@ from readymade.menus import primary_mask
 _PRIMARY = primary_mask()  # Ctrl in a Tk event's state (⌘ on a Mac), as in Ctrl+click
 PADDING = 16  # a column's room around its text, in pixels
 NARROWEST = 30  # (a column's least width)
+DB_MODES = ("editable", "readonly", "columns")  # how a DataTable uses its database (dbmode)
 ENTER_MOVES = ("down", "right", "left", "up", "stay")  # where Enter after an edit takes the cursor
 _ENTER_STEPS = {"down": (1, 0), "right": (0, 1), "left": (0, -1), "up": (-1, 0), "stay": (0, 0)}
 FILL_ALL = 300  # rows: a table of up to so many has all their text in the Treeview; a longer one, those near sight
@@ -1271,6 +1273,14 @@ class Columns(MutableSequence):
 
 # ----- the control -----
 
+class _AsSet:
+    def __repr__(self):
+        return "AS_SET"
+
+
+AS_SET = _AsSet()  # load_sql()'s and save_sql()'s dbfile and dbtable, not given: as the properties have them
+
+
 @register
 class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip, Anchored, Control):
     """A table of data, as a database has: each column holds one kind of value (text, a
@@ -1322,7 +1332,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     load_sql() fills it from an SQLite database (a table's rows, or a query's; the columns made
     from the table's definition), and save_sql() saves the changes back, every row kept, the
     columns' changes too (a column added, renamed...). changed and changes() say what's changed
-    since, and revert() takes it all back.
+    since, and revert() takes it all back. With dbfile and dbtable set in the designer its rows
+    are loaded as the form is, no code needed (dbmode says how the database is used).
 
     to_pandas() gives its rows as a pandas DataFrame, update_pandas() puts one's changes back
     into the rows they came from, and from_pandas() replaces the rows with a DataFrame's.
@@ -1339,15 +1350,21 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
               Event("rowadd", ("row",)), Event("rowdelete", ("row", "values")),
               Event("rowclick", ("row",), policy="latest"), Event("columnclick", ("column",)),
               Event("dblclick"), *_FOCUS_EVENTS)
-    extra_props = {"columns": ["Name", "Amount : number"], "editable": True, "addable": True, "deletable": True,
-                   "sortable": True, "enter_moves": "down"}
-    prop_choices = {"enter_moves": ENTER_MOVES}
+    extra_props = {"columns": ["Name", "Amount : number"], "dbfile": "", "dbtable": "", "dbmode": "editable",
+                   "editable": True, "addable": True, "deletable": True, "sortable": True, "enter_moves": "down"}
+    prop_choices = {"enter_moves": ENTER_MOVES, "dbmode": DB_MODES}
+    file_props = {"dbfile": {"SQLite databases": "*.db *.sqlite *.sqlite3 *.db3", "All files": "*"}}
+    file_folders = {"dbfile": ""}  # (one from elsewhere is copied beside the forms)
+    recreate_props = ("dbfile",)  # (the Properties panel's list of its tables, made again)
     prop_dialogs = {"columns": "columns"}  # (the designer's Columns dialog, not lines to type)
 
     def create_widget(self, parent):
         self._data, self._kinds = [], []
         self._origins = []  # each column's in the database (sql.Binding says): its name there, None (new), sql.OWN
         self._binding = None  # where load_sql() read the rows from (a sql.Binding), to save them back
+        self._dbfile, self._dbtable, self._dbmode = "", "", "editable"
+        self._loaded_as = (None, "schema")  # what the columns now are of (_source()), and how they were made
+        self._designed = None  # the designer's database table (_source()) and its columns, while another's are shown
         self._cur = (0, 0)
         self._anchor = 0  # where Shift+arrows start choosing rows from
         self._editor = None
@@ -2038,11 +2055,126 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     # ----- a database: SQLite -----
 
-    def load_sql(self, db, source, params=(), table=None, columns="schema"):
-        """Replace the rows with a database's: db is an SQLite file (a path from the program's
-        folder, or a full path; the table keeps it open) or a sqlite3 connection of the
-        program's own. source is a table's name, or a query: "SELECT * FROM items WHERE qty
-        < ?", with params for its ?s; table says which table a query's rows are saved to.
+    @property
+    def dbfile(self):
+        """The SQLite database its rows are from: a file's path, from the program's folder (or a
+        full path). In the designer, "..." chooses one, and dbtable then lists its tables. In
+        code, setting it only says where: load_sql() loads the rows (a sqlite3 connection will
+        do too). load_sql(dbfile, dbtable) sets both."""
+        return self._dbfile
+
+    @dbfile.setter
+    def dbfile(self, value):
+        self._dbfile = value if isinstance(value, sqlite3.Connection) else str(value or "")
+
+    @property
+    def dbtable(self):
+        """The table (or view) of the database (dbfile) its rows are from. Choosing one in the
+        designer makes the columns from it, to change as you like in the Columns dialog; the
+        rows are loaded when the program runs, just before Form_load. In code, setting it only
+        says which: load_sql() loads the rows. save_sql() saves the user's changes."""
+        return self._dbtable
+
+    @dbtable.setter
+    def dbtable(self, value):
+        self._dbtable = str(value or "")
+
+    @property
+    def dbmode(self):
+        """How it uses its database (dbfile), in the IDE and in a program made with Make EXE:
+
+        editable: the rows are loaded, and save_sql() saves the changes. Make EXE includes the
+        database, and the program works on a copy of it in the user's data folder, made the
+        first time (see user_path(); a new version of the program leaves the user's alone).
+        readonly: the rows are loaded, and can't be saved there. Make EXE includes the
+        database, read where it is. Choosing this turns editable off (turn it on again for
+        rows to be saved elsewhere: save_sql("mine.db", "items")).
+        columns: only the columns are from the database: no rows are loaded, and Make EXE
+        leaves it out."""
+        return self._dbmode
+
+    @dbmode.setter
+    def dbmode(self, value):
+        if value not in DB_MODES:
+            raise ValueError(f"dbmode must be one of: {', '.join(DB_MODES)}")
+        was, self._dbmode = self._dbmode, value
+        if self._ready and "readonly" in (was, value) and was != value:
+            self.editable = value != "readonly"
+
+    @classmethod
+    def designer_set(cls, spec, prop, before, folder):
+        super().designer_set(spec, prop, before, folder)
+        mode = spec.get("dbmode", "editable")
+        if prop == "dbmode" and "readonly" in (mode, before.get("dbmode", "editable")):
+            spec["editable"] = mode != "readonly"
+        elif prop in ("dbfile", "dbtable") and spec.get("dbfile") and (Path(folder) / spec["dbfile"]).is_file():
+            try:  # (one that isn't there yet, the program makes: nothing to go by)
+                if prop == "dbtable" and spec["dbtable"]:
+                    spec["columns"] = cls.database_columns(spec, folder) or spec["columns"]
+                elif spec.get("dbtable") and spec["dbtable"] not in sql.tables(Path(folder) / spec["dbfile"]):
+                    spec["dbtable"] = ""
+                else:
+                    sql.tables(Path(folder) / spec["dbfile"])  # (is it a database?)
+            except (OSError, sqlite3.Error) as e:
+                raise ValueError(f"Can't read {spec['dbfile']} ({e})") from None
+
+    @classmethod
+    def design_choices(cls, spec, prop, folder):
+        if prop != "dbtable" or not spec.get("dbfile"):
+            return super().design_choices(spec, prop, folder)
+        try:
+            names = sql.tables(Path(folder) / spec["dbfile"])
+        except (OSError, sqlite3.Error):
+            return None  # (typed: the program may make the database)
+        now = spec.get("dbtable", "")
+        return ("", *names, *([now] if now and now not in names else []))
+
+    @classmethod
+    def database_columns(cls, spec, folder):
+        """The columns of the database table spec names (dbfile, dbtable), as the .form has them."""
+        kinds = [ColumnKind.of(d) for d in sql.definitions(Path(folder) / spec["dbfile"], spec["dbtable"])]
+        return [kind.line() or kind.definition() for kind in kinds]
+
+    @classmethod
+    def bundles(cls, spec, prop):
+        return prop != "dbfile" or spec.get("dbmode", "editable") != "columns"
+
+    def form_loading(self):
+        """The rows the designer asked for (dbfile, dbtable), before Form_load. If they can't be
+        loaded it says so (in the Immediate window) and starts empty: Form_load may make the
+        database, then load_sql()."""
+        if not self._dbfile or not self._dbtable:
+            return
+        self._loaded_as = (self._source(self._dbfile, self._dbtable), "keep")
+        self._designed = (self._loaded_as[0], list(self._kinds))
+        if self._dbmode == "columns":
+            return
+        try:
+            odd = self.load_sql()
+        except (OSError, ValueError, sqlite3.Error) as e:
+            print(f"{self.name} is empty: {self._dbtable} wasn't loaded from {self._dbfile} ({e})", file=sys.stderr)
+            return
+        if odd:
+            print(f"{self.name}: {len(odd)} value(s) in {self._dbfile} aren't their column's kind, so the column was "
+                  f"loaded as text: the first, {odd[0].value!r} in {odd[0].column}", file=sys.stderr)
+
+    def _source(self, dbfile, dbtable):
+        """What tells one database table from another (none, for a query's rows): where the
+        file is, or the connection, and the table's name."""
+        if not dbtable:
+            return None
+        return (dbfile if isinstance(dbfile, sqlite3.Connection) else self._path(dbfile).resolve(), dbtable.lower())
+
+    def load_sql(self, dbfile=AS_SET, dbtable=AS_SET, params=(), *, query=None, columns=None, **old):
+        """Replace the rows with a database table's: load_sql(dbfile="shop.db", dbtable="items").
+        dbfile is an SQLite file (a path from the program's folder, or a full path; the table
+        keeps it open) or a sqlite3 connection of the program's own. What's not given is as the
+        dbfile and dbtable properties have it, so load_sql() loads the rows again; what's given
+        sets them.
+
+        query chooses the rows: load_sql(query="SELECT * FROM items WHERE qty < ?", params=(5,)).
+        They're saved back to dbtable, so they need its key; dbtable=None only shows them.
+        (A query in dbtable's place, load_sql("shop.db", "SELECT ..."), only shows them too.)
 
         columns="schema" makes the columns from the table's: each column's kind from its type
         (INTEGER, REAL, DECIMAL(10,2) as money, DATE, BOOLEAN as a check...), required from NOT
@@ -2050,19 +2182,48 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         readonly, empty on a new row till it's saved; a table with no key has a hidden rowid
         column (last). columns="keep" keeps the columns as they are, filling those the table
         has (by name): the others are the program's own, not saved (the key's added, hidden,
-        if it isn't there).
+        if it isn't there). Not given: the designer's columns, for the designer's table; as
+        before, for the table loaded last; else the schema's.
 
         The rules aren't checked: problems() says what breaks them. A value that isn't its
         column's kind (SQLite keeps anything anywhere: text in a number column) makes that
         column text, so all's shown as it is; the list returned says what was (each a
         Mismatch: row, column, value, declared). save_sql() writes the changes back."""
-        if columns not in ("schema", "keep"):
+        given_table = dbtable is not AS_SET or "source" in old
+        dbfile, dbtable, table = self._as_given("load_sql", dbfile, dbtable, old, ("db", "source", "table"))
+        if table is not None:  # (as it was before query=: load_sql(db, "SELECT ...", table="items"))
+            query, dbtable = (query or dbtable), table
+        elif query is None and dbtable is not None and sql.is_query(dbtable):
+            query, dbtable = dbtable, None
+        if columns not in (None, "schema", "keep"):
             raise ValueError(f'columns is "schema" (the table\'s) or "keep" (the table\'s own), not {columns!r}')
-        connection, owned, path = self._database(db, must_exist=True)
+        if not isinstance(dbfile, sqlite3.Connection) and not dbfile:
+            raise ValueError(f"{self.name} has no database: load_sql(dbfile, dbtable) says which, or its dbfile and "
+                             "dbtable properties")
+        if query is None and not dbtable:
+            raise ValueError(f"which table of the database? load_sql(dbtable=...) says, or {self.name}'s dbtable")
+        if query is None and params:
+            raise ValueError("params are for a query's ?s: load_sql(query=\"SELECT ... WHERE qty < ?\", params=(5,))")
+        dbtable = dbtable or None
+        target = self._source(dbfile, dbtable)
+        kept = self._kinds
+        if columns is None:
+            columns = "schema"
+            if target is not None and target == self._loaded_as[0]:
+                columns = self._loaded_as[1]
+            elif target is not None and self._designed is not None and target == self._designed[0]:
+                columns, kept = "keep", self._designed[1]
+        readonly = self._dbmode == "readonly"
+        connection, owned, path = self._database(dbfile, must_exist=True, readonly=readonly)
         try:
-            reading = sql.read(connection, source, params, table)
+            if query is None:
+                if sql.table_named(connection, dbtable) is None:
+                    raise ValueError(f"the database has no table {dbtable!r}")
+                reading = sql.read(connection, dbtable)
+            else:
+                reading = sql.read(connection, query, params, dbtable)
         except Exception:
-            if owned and not self._bound_to(path):
+            if owned and connection is not self.database:
                 connection.close()
             raise
         names = {name.lower(): j for j, name in enumerate(reading.names)}
@@ -2073,7 +2234,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             origins = [origin for _, origin, _ in found]
             places = [j for _, _, j in found]
         else:
-            kinds, origins, places = list(self._kinds), [], []
+            kinds, origins, places = list(kept), [], []
             schema = reading.schema
             for kind in kinds:
                 j = names.get(kind.name.lower())
@@ -2113,8 +2274,12 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             raw[id(row)] = {o.lower(): values[places[c]] for c, o in enumerate(origins) if isinstance(o, str)}
         if self._binding is not None and self._binding.connection is not connection:
             self._binding.close()
-        self._binding = sql.Binding(connection, owned, reading.schema, source, params)
-        self._binding.path = path
+        self._binding = sql.Binding(connection, owned, reading.schema, dbtable if query is None else query, params)
+        self._binding.path, self._binding.dbfile, self._binding.readonly = path, dbfile, readonly
+        self._now_of(target, columns)
+        self.dbfile = dbfile
+        if given_table or table is not None:
+            self.dbtable = dbtable
         self._kinds, self._origins, self._data = kinds, origins, rows
         self._binding.remember(kinds, origins, rows, raw)
         self._touched.clear()
@@ -2122,7 +2287,31 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._show_columns()
         return mismatches
 
-    def save_sql(self, db=None, table=None, replace=False, overwrite=False):
+    def _as_given(self, call, dbfile, dbtable, old, names):
+        """load_sql()'s and save_sql()'s dbfile and dbtable, given as such or by the names they
+        had before (db, source, table), or else the properties'. And the old table= if it's
+        beside a source= (or a dbtable), else None."""
+        unknown = sorted(set(old) - set(names))
+        if unknown:
+            raise TypeError(f"{call}() has no argument {unknown[0]!r}")
+        if old.get("db") is not None:
+            dbfile = old["db"]
+        if "source" in old:
+            dbtable = old["source"]
+        table = old.get("table")
+        if "source" not in names and table is not None:
+            dbtable, table = table, None
+        return (self._dbfile if dbfile is AS_SET or dbfile is None else dbfile,
+                self._dbtable if dbtable is AS_SET else dbtable, table)
+
+    def _now_of(self, target, how):
+        """The columns are about to be target's (_source()): the designer's table's are put
+        aside as they are now, for when it's loaded again."""
+        if self._designed is not None and self._loaded_as[0] == self._designed[0] != target:
+            self._designed = (self._designed[0], list(self._kinds))
+        self._loaded_as = (target, how)
+
+    def save_sql(self, dbfile=AS_SET, dbtable=AS_SET, replace=False, overwrite=False, **old):
         """Save the changes since load_sql() (or the last save) to the database: the rows
         added, edited and deleted, and the columns' changes (a column added, renamed or
         deleted; a kind or rule changed), every other row kept. A new column with a formula
@@ -2135,21 +2324,55 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         error (sqlite3.IntegrityError, say, a foreign key not there) names the row. The rows
         saved are read back: a new row's autonumbered key is filled in.
 
-        save_sql(db, "table") writes all the rows to a new table instead, made from the
-        columns' definitions (ValueError if it's there already, unless replace=True drops it
-        first; db as load_sql has it, or None: the one loaded from). The DataTable then
-        belongs to the new table: save_sql() saves there. (Where the rows came from, it's a
-        save_sql(): unless replace=True, which makes it again.)"""
-        if (db is None and table is None) or (not replace and self._is_bound_table(db, table)):
+        save_sql(dbfile="backup.db", dbtable="items") writes all the rows to a new table
+        instead, made from the columns' definitions (ValueError if it's there already, unless
+        replace=True drops it first). What's not given is as it was: the same database, or a
+        table of the same name. The DataTable then belongs to the new table: save_sql() saves
+        there, and dbfile and dbtable say so. (Where the rows came from, it's a save_sql():
+        unless replace=True, which makes it again.) Rows that weren't loaded, in a DataTable
+        whose dbfile and dbtable are set, go to a new table there.
+
+        With dbmode "readonly" the rows can't be saved where they came from (ValueError), but
+        can to another file: it's then an "editable" one."""
+        given = [value is not AS_SET and value is not None for value in (dbfile, dbtable)]
+        given = (given[0] or old.get("db") is not None, given[1] or old.get("table") is not None)
+        dbfile, dbtable, _ = self._as_given("save_sql", dbfile, dbtable, old, ("db", "table"))
+        binding = self._binding
+        if not any(given):
+            if binding is not None:
+                self._save_changes(overwrite)
+                return
+            if not dbfile or not dbtable or self._dbmode == "columns" or (not replace and self._is_there(dbfile, dbtable)):
+                raise ValueError(f"{self.name}'s rows weren't loaded from a database: save_sql(dbfile, dbtable) makes a "
+                                 "new table of them")
+        if not given[0] and binding is not None:
+            dbfile = None  # (the one loaded from)
+        if not given[1]:
+            dbtable = (binding.table if binding is not None else None) or self._dbtable
+        if not replace and self._is_bound_table(dbfile, dbtable):
             self._save_changes(overwrite)
         else:
-            self._save_to(db, table, replace)
+            self._save_to(dbfile, dbtable, replace)
+
+    def _is_there(self, dbfile, dbtable):
+        """Whether the database has the table already."""
+        if not isinstance(dbfile, sqlite3.Connection):
+            dbfile = self._sql_path(dbfile)
+            if not dbfile.is_file():
+                return False
+        return dbtable.lower() in (name.lower() for name in sql.tables(dbfile))
+
+    def _refuse_readonly(self):
+        raise ValueError(f"{self.name}'s database is only read (its dbmode is \"readonly\"), so nothing can be saved there: "
+                         "save_sql(dbfile=\"mine.db\", dbtable=\"items\") saves the rows in a file of your own")
 
     def _save_changes(self, overwrite):
         binding = self._binding
         if binding is None:
-            raise ValueError(f"{self.name}'s rows weren't loaded from a database: save_sql(db, \"table\") makes a "
+            raise ValueError(f"{self.name}'s rows weren't loaded from a database: save_sql(dbfile, dbtable) makes a "
                              "new table of them")
+        if binding.readonly:
+            self._refuse_readonly()
         changes = binding.changes(self._kinds, self._origins, self._data)
         problems = self._problems_in(self._data, changes.added + changes.edited)
         if problems:
@@ -2159,13 +2382,20 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     def _save_to(self, db, table, replace):
         if not table:
-            raise ValueError("save_sql(db, \"table\"): the table to make")
+            raise ValueError("save_sql(dbfile, dbtable): dbtable is the table to make")
         if db is None:
-            if self._binding is None:
-                raise ValueError(f"{self.name}'s rows weren't loaded from a database: save_sql(db, \"{table}\") "
-                                 "says which")
+            if self._binding.readonly:
+                self._refuse_readonly()
+            db = self._binding.dbfile
             connection, owned, path = self._binding.connection, self._binding.owned, self._binding.path
         else:
+            if not db:
+                raise ValueError(f"{self.name}'s rows weren't loaded from a database: save_sql(dbfile, dbtable) says which")
+            place = self._source(db, table)[0]
+            if (self._dbmode == "readonly" and self._dbfile and place == self._source(self._dbfile, table)[0]) or (
+                    self._binding is not None and self._binding.readonly
+                    and place == self._source(self._binding.dbfile, table)[0]):
+                self._refuse_readonly()
             connection, owned, path = self._database(db, must_exist=False)
         problems = self._problems_in(self._data)
         if problems:
@@ -2178,11 +2408,12 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         try:
             raw, schema = sql.create(connection, table, self._kinds, self._data, columns, replace)
         except Exception:
-            if owned and not self._bound_to(path):
+            if owned and connection is not self.database:
                 connection.close()
             raise
         if self._binding is not None and self._binding.connection is not connection:
             self._binding.close()
+        self._now_of(self._source(db, table), self._loaded_as[1] if self._loaded_as[0] else "keep")
         origins = [kind.name if c in columns else (None if origin is not sql.OWN else origin)
                    for c, (kind, origin) in enumerate(zip(self._kinds, self._origins))]
         for c, kind in enumerate(self._kinds):
@@ -2196,7 +2427,10 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             for row in self._data:
                 row.append(None)
         self._binding = sql.Binding(connection, owned, schema, table)
-        self._binding.path = path
+        self._binding.path, self._binding.dbfile = path, db
+        self.dbfile, self.dbtable = db, table
+        if self._dbmode == "readonly":  # (a file of the program's own now: editable is as it was)
+            self._dbmode = "editable"
         self._saved(raw, origins, keep_widths)
 
     def _saved(self, raw, origins, keep_widths=None):
@@ -2220,28 +2454,40 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         else:
             self._refresh()
 
-    def _database(self, db, must_exist):
+    def _sql_path(self, dbfile, readonly=False):
+        """Where a database file is: in a program made with Make EXE, one that isn't only read
+        is the user's own copy of the program's."""
+        if readonly or not getattr(sys, "frozen", False):
+            return self._path(dbfile).resolve()
+        from readymade.form import user_path  # (here, as readymade.form imports the controls)
+
+        return user_path(dbfile).resolve()
+
+    def _database(self, db, must_exist, readonly=False):
         """(a connection, whether it's the table's own to close, its path) for db: a sqlite3
         connection, or a path (the table's connection to it already, if it has one)."""
         if isinstance(db, sqlite3.Connection):
             return db, False, None
-        path = self._path(db).resolve()
-        if self._bound_to(path):
+        path = self._sql_path(db, readonly)
+        if self._bound_to(path) and self._binding.readonly == readonly:
             return self._binding.connection, True, path
-        return (sql.connect(path) if must_exist else sql.open_database(path)), True, path
+        if not must_exist:
+            return sql.open_database(path), True, path
+        bundled = getattr(sys, "frozen", False) and not Path(db).is_absolute()  # (maybe where nothing can be written)
+        return sql.connect(path, readonly, immutable=readonly and bundled), True, path
 
     def _bound_to(self, path):
         binding = self._binding
-        return path is not None and binding is not None and getattr(binding, "path", None) == path
+        return path is not None and binding is not None and binding.path == path
 
     def _is_bound_table(self, db, table):
-        """Whether save_sql(db, table) names where the rows came from (so it's a save there)."""
+        """Whether save_sql(dbfile, dbtable) names where the rows came from (so it's a save there)."""
         binding = self._binding
         if binding is None or table is None or binding.table is None or table.lower() != binding.table.lower():
             return False
         if db is None or db is binding.connection:
             return True
-        return not isinstance(db, sqlite3.Connection) and self._bound_to(self._path(db).resolve())
+        return not isinstance(db, sqlite3.Connection) and self._bound_to(self._sql_path(db))
 
     @property
     def database(self):
@@ -2361,6 +2607,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             if self._binding is not None:  # (or a save would make the database's columns these)
                 self._binding.close()
                 self._binding = None
+            self._now_of(None, "schema")
             self._kinds, self._origins = kinds, [None] * len(kinds)
         self._data = rows
         self._touched.clear()

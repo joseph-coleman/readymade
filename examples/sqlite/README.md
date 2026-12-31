@@ -16,7 +16,7 @@ tools open too.
 ## Loading: the columns come from the table
 
 ```python
-odd = self.Items.load_sql("inventory.db", "items")
+odd = self.Items.load_sql(dbfile="inventory.db", dbtable="items")
 ```
 
 That's all it takes. The DataTable's columns are made from the table's own definition:
@@ -37,16 +37,29 @@ A table without a key of its own gets a hidden `rowid` column (SQLite's row numb
 `BLOB` columns (pictures and the like) aren't loaded, and are kept as they are when saving.
 
 In the designer, the table shows a single column, Item: the rest come from the database when
-the program runs.
+the program runs, as this program makes the database itself. With one you have already, no
+code is needed: in the Properties panel choose it as the DataTable's **dbfile**, and its table
+in **dbtable**. The columns are made there and then, to change in the Columns dialog, and the
+rows are loaded just before `Form_load`. `load_sql()` loads them again. **dbmode** says how
+it's used:
+
+| dbmode | When the program runs | Make EXE |
+|---|---|---|
+| `editable` | rows loaded; `save_sql()` saves the changes | goes in; each user works on a copy of their own |
+| `readonly` | rows loaded; the file is only read | goes in |
+| `columns` | only the columns; no rows | doesn't go in |
+
+A user's own copy is in their data folder: `user_path("inventory.db")` is its path. In the IDE
+that's the project's own file, so what you save while testing is what goes in the program.
 
 After loading, the program changes how things look, not what's in the database: `id` is
 hidden, and Category becomes a choice of the `categories` table's names (it's text in the
 database). The table's connection is `self.Items.database`, for queries of the program's own.
 
-**A query** loads any rows: `load_sql("inventory.db", 'SELECT * FROM items WHERE "In stock" <
-?', (5,), table="items")`. `table=` says which table they're saved to (the query needs its
-key, `id`). A query's columns that aren't the table's (`"Price" * 2 AS twice`) are shown,
-readonly, and not saved. Without `table=`, the rows can be shown but not saved.
+**A query** loads any rows: `load_sql(dbtable="items", query='SELECT * FROM items WHERE "In
+stock" < ?', params=(5,))`. They're saved back to `dbtable` (the query needs its key, `id`). A query's columns that aren't the table's (`"Price" * 2 AS twice`) are shown,
+readonly, and not saved. With `dbtable=None`, the rows can be
+shown but not saved.
 
 **Columns of the program's own.** `load_sql(..., columns="keep")` keeps the columns defined in
 the designer and fills those the table has, by name. The others (a "Picked" tick, say) are the
@@ -140,11 +153,11 @@ it's worked out, nor is a `temporary` one. The table's key stays as it is.
 ## A new table
 
 ```python
-self.Items.save_sql("backup.db", "items")  # every row, in a new table made from the columns
+self.Items.save_sql(dbfile="backup.db", dbtable="items")  # every row, in a new table made from the columns
 ```
 
 This makes the table from the columns' definitions. It's a `ValueError` if the table is
 there already, unless `replace=True` drops it first. Afterwards the DataTable belongs to the
 new table, so `save_sql()` saves there. A program can start with no database at all: define
-the columns in the designer, then `save_sql("my data.db", "things")` makes the database file,
+the columns in the designer, then `save_sql(dbfile="my data.db", dbtable="things")` makes the database file,
 and the table in it.

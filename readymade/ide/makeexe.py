@@ -12,6 +12,17 @@ from readymade.ide.dialog import Dialog
 from readymade.ide.tooltips import tip
 
 
+_DATABASE_MODES = {
+    "editable": "goes in, with its rows as they are now; each user works on a copy of their own",
+    "readonly": "goes in, with its rows as they are now; it's only read",
+    "columns": "doesn't go in (only its columns are used)"}
+
+
+def databases_note(databases):
+    """What becomes of the databases the DataTables use (package.databases()), a line each."""
+    return "\n".join(f"{file} ({', '.join(tables)}) {_DATABASE_MODES.get(mode, mode)}." for file, mode, tables in databases)
+
+
 class MakeExeDialog(Dialog):
     """The name, version and details of the program to make, one file or one folder, and
     license notices. Make saves them (in pyproject.toml, for next time) and calls on_make()."""
@@ -57,8 +68,13 @@ class MakeExeDialog(Dialog):
         notices.grid(row=7, column=0, columnspan=2, sticky="w", pady=(10, 0))
         tip(notices, "Their licenses (MIT, BSD, the PSF's) ask for their notices to come along when you give the "
                      "program to others: this gathers them in one file")
+        said = databases_note(package.databases(app.project))
+        if said:
+            self.databases = ttk.LabelFrame(body, text="Databases", padding=8)
+            self.databases.grid(row=8, column=0, columnspan=2, sticky="we", pady=(10, 0))
+            ttk.Label(self.databases, text=said, wraplength=430, justify="left").pack(anchor="w")
         self.note = ttk.Label(body, style="Note.TLabel", wraplength=440)
-        self.note.grid(row=8, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.note.grid(row=9, column=0, columnspan=2, sticky="w", pady=(8, 0))
         self.add_buttons(ok="Make", help=lambda: helptext.dialog("make exe"))
         first.focus_set()
 

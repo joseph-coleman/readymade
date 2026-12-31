@@ -288,7 +288,7 @@ class FormEditor(Editor):
                 return ("True", "False")
             obj = self.selected
         spec = self.design.control(obj)
-        return REGISTRY[spec["type"]].choices(prop) if spec else None
+        return REGISTRY[spec["type"]].design_choices(spec, prop, self.path.parent) if spec else None
 
     def file_types_for(self, obj, prop):
         """For a property holding a file's path, the files to offer ({label: patterns}), or None."""
@@ -302,6 +302,14 @@ class FormEditor(Editor):
             return None
         spec = self.design.control(obj)
         return REGISTRY[spec["type"]].prop_dialogs.get(prop) if spec else None
+
+    def database_columns(self, obj):
+        """For the Columns dialog's From Database: a function giving the columns of a
+        DataTable's database table, or None if it names none."""
+        spec = self._spec(obj)
+        if not spec.get("dbfile") or not spec.get("dbtable"):
+            return None
+        return lambda: REGISTRY[spec["type"]].database_columns(spec, self.path.parent)
 
     def chooser_for(self, obj, prop):
         """How the Properties panel's "..." button helps choose a value: "file", "color",
@@ -336,10 +344,13 @@ class FormEditor(Editor):
         if not chosen:
             return None
         try:
-            path = bring_in(self.path.parent, Path(chosen))
+            spec = self.design.control(self.selected if obj == MULTIPLE else obj)
+            path = bring_in(self.path.parent, Path(chosen), REGISTRY[spec["type"]].file_folders.get(prop, "images"))
         except OSError as e:
             messagebox.showerror("Choose a file", f"Couldn't copy {chosen}: {e}", parent=self.app.root)
             return None
+        if prop == "dbfile" and not Path(chosen).resolve().is_relative_to(self.path.parent.resolve()):
+            self.app.immediate.write(f"--- Copied {chosen} into the project, as {path}: the program uses the copy. ---\n")
         name = self.set_property(obj, prop, path)
         self.app.explorer_refresh()  # (a copy in images/, and what Make EXE bundles, show in the Files list)
         return name
@@ -441,6 +452,7 @@ class FormEditor(Editor):
                 spec[prop] = value
                 try:
                     REGISTRY[spec["type"]].designer_changed(spec, prop)  # (it may tidy the others to suit)
+                    REGISTRY[spec["type"]].designer_set(spec, prop, before, self.path.parent)
                     if REGISTRY[spec["type"]].has_pages:
                         self._fit_pages(spec)
                     self.surface.refresh_control(obj)

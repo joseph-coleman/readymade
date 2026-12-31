@@ -9,7 +9,9 @@ each form finds its .form beside its module, as it does unpackaged.
 Other files go in at the same place relative to the program's folder, so
 app_path() finds them as it does unpackaged: pictures the forms show, and
 whatever [tool.readymade] include lists (files, folders or patterns, like
-include = ["data", "sounds/*.wav"]).
+include = ["data", "sounds/*.wav"]). A DataTable's database (dbfile) goes in too, unless
+its dbmode is "columns"; an "editable" one is copied to the user's data folder when the
+program first uses it (see readymade.user_path).
 
 The program is one file on Windows and Linux, or with one-folder a folder holding it and
 what it needs (it starts quicker). On macOS it's always an .app, as PyInstaller recommends.
@@ -141,9 +143,10 @@ def launcher_source(project, startup):
     icon = project.setting("icon")
     return (
         "# Made by readymade's Make EXE: starts the program. Changes here are overwritten.\n"
+        "from readymade.form import app_path, main_loop, set_app_icon, set_user_folder\n"
+        f"set_user_folder({details(project)['name']!r})  # (first: user_path() may be used as a module's imported)\n"
         f"import {', '.join(names)}  # noqa: F401  (so PyInstaller bundles every form and module)\n"
         "from readymade import forms\n"
-        "from readymade.form import app_path, main_loop, set_app_icon\n"
         "\n"
         + (f"set_app_icon(app_path({icon!r}))\n" if icon else "")
         + f"forms.{startup}.show()\n"
@@ -213,8 +216,9 @@ def bundled_files(project):
         except (OSError, formfile.FormFileError):
             continue  # the build reports it, when the form fails to load
         for spec in design.controls:
-            for prop in getattr(REGISTRY.get(spec["type"]), "file_props", {}):
-                if spec.get(prop):
+            kind = REGISTRY.get(spec["type"])
+            for prop in getattr(kind, "file_props", {}):
+                if spec.get(prop) and kind.bundles(spec, prop):
                     path = project.folder / spec[prop]
                     add(path) if path.is_file() else missing.append(f"{form}.{spec['name']}.{prop}: {spec[prop]}")
     icon = project.setting("icon")
@@ -232,6 +236,22 @@ def bundled_files(project):
         if not found:
             missing.append(f"include: {entry}")
     return files, missing
+
+
+def databases(project):
+    """The databases the forms' DataTables name (dbfile): a (file, dbmode, the DataTables'
+    names) for each file and mode, for the Make EXE dialog to say what goes in."""
+    found = {}
+    for form in project.forms():
+        try:
+            design = formfile.load(project.folder / f"{form}.form")
+        except (OSError, formfile.FormFileError):
+            continue
+        for spec in design.controls:
+            if spec["type"] == "DataTable" and spec.get("dbfile"):
+                key = (spec["dbfile"], spec.get("dbmode", "editable"))
+                found.setdefault(key, []).append(f"{form}.{spec['name']}")
+    return [(file, mode, tables) for (file, mode), tables in found.items()]
 
 
 def pyinstaller_args(project, launcher, readymade_root, platform=sys.platform):

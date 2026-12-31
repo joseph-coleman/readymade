@@ -15,7 +15,8 @@ from __future__ import annotations
 import datetime
 import re
 import sqlite3
-from contextlib import contextmanager
+import urllib.parse
+from contextlib import closing, contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -324,7 +325,7 @@ def _constant(default):
 class Reading:
     """What load_sql() read: the rows' columns (their names), the rows (as SQLite gave them),
     and the schema of the table they're saved to (None for a query's or a view's rows, with
-    no table= to save them to)."""
+    no dbtable to save them to)."""
 
     names: list
     rows: list
@@ -345,13 +346,51 @@ class Reading:
         return found
 
 
-def connect(path):
+def connect(path, readonly=False, immutable=False):
     """A database file opened for a DataTable, its foreign keys enforced (SQLite leaves them
-    off). FileNotFoundError if it isn't there."""
+    off). FileNotFoundError if it isn't there. readonly: nothing can be written to it.
+    immutable: nor will any other program (so SQLite needs no files beside it: for one in a
+    folder that can't be written to)."""
     path = Path(path)
     if not path.is_file():
         raise FileNotFoundError(f"no database {path}")
-    return open_database(path)
+    if not readonly:
+        return open_database(path)
+    place = path.resolve().as_posix()  # (C:/x -> file:///C:/x; //server/x -> file:////server/x)
+    uri = "file://" + urllib.parse.quote(place if place.startswith("/") else "/" + place)
+    connection = sqlite3.connect(uri + "?mode=ro" + ("&immutable=1" if immutable else ""), uri=True)
+    connection.execute("PRAGMA foreign_keys = ON")
+    return connection
+
+
+def tables(database):
+    """The names of a database's tables, then its views (a path, or a sqlite3 connection)."""
+    if not isinstance(database, sqlite3.Connection):
+        with closing(connect(database, readonly=True)) as connection:
+            return tables(connection)
+    return [name for (name,) in database.execute(
+        "SELECT name FROM sqlite_master WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite\\_%' ESCAPE '\\' "
+        "ORDER BY type, lower(name)")]
+
+
+def definitions(path, table):
+    """The columns' definitions a table (or view) of a database file would have, for the
+    designer: without its rows (a view's kinds are guessed from its first ones), its BLOBs,
+    or a rowid."""
+    with closing(connect(path, readonly=True)) as connection:
+        if table_named(connection, table) is None:
+            raise ValueError(f"the database has no table {table!r}")
+        reading = read(connection, table, limit=200)
+        return [definition for definition, origin in reading.definitions()
+                if definition is not None and not (origin == AUTONUMBER and definition.get("hidden"))]
+
+
+_QUERY = re.compile(r"(?:\s|--[^\n]*\n|/\*.*?\*/)*(?:SELECT|WITH|VALUES|PRAGMA)\b\s*\S", re.IGNORECASE | re.DOTALL)
+
+
+def is_query(source):
+    """Whether source is a query (SELECT ...), not a table's name."""
+    return bool(_QUERY.match(str(source)))
 
 
 def open_database(path):
@@ -361,16 +400,18 @@ def open_database(path):
     return connection
 
 
-def read(connection, source, params=(), table=None):
+def read(connection, source, params=(), table=None, limit=None):
     """The rows of source: a table's (or a view's) name, or a query (SELECT ..., with ? for
-    params). table: the table a query's (or view's) rows are saved to; they need its key."""
+    params). table: the table a query's (or view's) rows are saved to; they need its key.
+    limit: at most so many rows of a table."""
     named = table_named(connection, source) if not params else None
     if named is not None:
         schema = read_schema(connection, named)
         names = [c.name for c in schema.columns if kind_of(c.declared) is not None]
         if schema.autonumber == AUTONUMBER and not schema.column(AUTONUMBER):
             names.append(AUTONUMBER)  # (last: rows given as lists still fill the columns shown)
-        rows = connection.execute(f"SELECT {', '.join(quote(n) for n in names)} FROM {quote(named)}").fetchall()
+        rows = connection.execute(f"SELECT {', '.join(quote(n) for n in names)} FROM {quote(named)}"
+                                  + (f" LIMIT {int(limit)}" if limit is not None else "")).fetchall()
         if table is not None and table_named(connection, table) != named:
             schema = read_schema(connection, table)
         reading = Reading(names, rows, schema)
@@ -383,13 +424,13 @@ def read(connection, source, params=(), table=None):
     schema = reading.schema
     if schema is not None and schema.view:
         if table is not None:
-            raise ValueError(f"{schema.name} is a view: rows are saved to a table")
+            raise ValueError(f"{schema.name} is a view: rows are saved to a table (dbtable=None only shows them)")
         reading.schema = None  # (a view's rows: shown, not saved)
     elif schema is not None:
         missing = [k for k in schema.keys if k.lower() not in {n.lower() for n in reading.names}]
         if missing:
             raise ValueError(f"to be saved to {schema.name}, the rows need its key: "
-                             f"SELECT {', '.join(map(quote, missing))}, ...")
+                             f"SELECT {', '.join(map(quote, missing))}, ... (or dbtable=None, to only show them)")
     return reading
 
 
@@ -452,6 +493,8 @@ class Binding:
     def __init__(self, connection, owned, schema, source, params=()):
         self.connection, self.owned = connection, owned  # (owned: opened from a path, so closed by us)
         self.path = None  # (the database file's, if it was opened from one)
+        self.dbfile = None  # (as the program gave it: a path or the connection)
+        self.readonly = False  # (loaded with dbmode "readonly": never saved there)
         self.schema = schema
         self.source, self.params = source, params
         self.kinds, self.origins, self.loaded = [], [], {}
@@ -551,7 +594,7 @@ class Binding:
         schema = self.schema
         if schema is None:
             raise ValueError("these rows came from a query (or a view), with no table to save them to: "
-                             "load_sql(..., table=\"its table\") says which")
+                             "load_sql(dbtable=\"its table\", query=...) says which")
         for key in schema.keys:
             if key.lower() not in {o.lower() for o in origins if isinstance(o, str)}:
                 raise ValueError(f"{schema.name}'s key, {key}, isn't one of the columns now: the rows can't be "

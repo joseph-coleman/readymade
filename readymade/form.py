@@ -19,11 +19,14 @@ from __future__ import annotations
 
 import copy
 import inspect
+import os
+import shutil
+import sqlite3
 import sys
 import tkinter as tk
 from pathlib import Path
 
-from readymade import appearance, events, formfile, forms, keys, menus, names, pictures
+from readymade import appearance, data, events, formfile, forms, keys, menus, names, pictures
 from readymade.controls import (GRID_CELL, REGISTRY, ControlArray, Event, OptionButton, TabIndex, TabStop, WidgetText,
                                 control_of, create, focus_widget, inner_for, option_group, repaint_inside,
                                 show_as_default, tab_numbers)
@@ -59,7 +62,7 @@ def app_path(*parts):
     App.Path, it works however the program runs: from the IDE, as `python Form1.py`, or
     made into a program with Make EXE (which bundles files listed in [tool.readymade]
     include). In a one-file program the bundled files are temporary copies: read them,
-    but save your own files elsewhere, like the user's documents folder."""
+    but save your own files elsewhere: user_path() says where."""
     if _folder is not None:
         base = _folder
     elif getattr(sys, "frozen", False):
@@ -73,6 +76,63 @@ def set_app_path(folder):
     """Make app_path() the given folder (readymade.run uses the project's folder)."""
     global _folder
     _folder = Path(folder)
+
+
+_user_name = None  # the program's name, for its folder of the user's files (Make EXE's launcher sets it)
+
+
+def set_user_folder(name):
+    """Name the folder user_path() uses in a program made with Make EXE (its launcher does this)."""
+    global _user_name
+    _user_name = name
+
+
+def _user_folder():
+    name = _user_name or Path(sys.executable).stem
+    if sys.platform == "win32":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    elif sys.platform == "darwin":
+        base = Path.home() / "Library" / "Application Support"
+    else:
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share")
+    return base / name
+
+
+def user_path(*parts):
+    """Where the program can write a file of the user's: user_path("inventory.db"). In a
+    program made with Make EXE it's in the user's own data folder (on Windows,
+    %APPDATA%\\Program Name), and a file bundled with the program is copied there the first
+    time, then left alone, by later versions of the program too. From the IDE, or as `python
+    Form1.py`, it's the project's own file, as app_path() has it."""
+    bundled = app_path(*parts)
+    if not getattr(sys, "frozen", False) or Path(*parts).is_absolute():
+        return bundled
+    path = _user_folder().joinpath(*parts)
+    (path.parent if parts else path).mkdir(parents=True, exist_ok=True)
+    if not path.exists() and bundled.is_file():
+        part = path.with_name(f"{path.name}.{os.getpid()}.part")  # (all of it or none, if it's interrupted)
+        try:
+            shutil.copyfile(bundled, part)
+            if not path.exists():
+                os.replace(part, path)
+        finally:
+            part.unlink(missing_ok=True)
+    return path
+
+
+def sql_tables(dbfile):
+    """The names of an SQLite database's tables, then its views: for a list to choose from,
+    say, before table.load_sql(dbfile, name). dbfile is a path (from the program's folder, or
+    a full one) or a sqlite3 connection. FileNotFoundError if it isn't there;
+    sqlite3.DatabaseError if it isn't a database."""
+    if not isinstance(dbfile, sqlite3.Connection):
+        path = app_path(dbfile)
+        if getattr(sys, "frozen", False) and _user_folder().joinpath(dbfile).is_file():
+            path = _user_folder().joinpath(dbfile)  # (the user's copy, if there is one)
+        dbfile = path
+    return data.tables(dbfile)
+
+
 _loaded: set[Form] = set()
 
 
@@ -213,6 +273,8 @@ class Form:
         self.loaded = True
         _loaded.add(self)
         self._connect_events()
+        for control in list(self.controls.values()):
+            control.form_loading()
         self._fire("load")
 
     def show(self, modal=False):

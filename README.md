@@ -36,7 +36,8 @@ leave almost no time between having an idea and running the program.
 - **The toolkit is Tkinter**, which comes with Python, so programs need nothing else
   installed. Pillow, if you add it to a project, opens more picture formats and lets
   programs draw on pictures. An Image control can also show a matplotlib chart.
-  A DataTable's rows go to a pandas DataFrame and back.
+  A DataTable shows an SQLite database's table with no code (choose the file and the table in
+  the Properties panel), and its rows go to a pandas DataFrame and back.
 
 ```python
 from readymade import Form, msgbox
@@ -92,6 +93,7 @@ The repository's `examples` folder has projects to open in the IDE (`readymade e
 - **sqlite**: an inventory in an SQLite database: a DataTable's columns made from a table's,
   the user's changes saved back (every row kept, the columns too), and what happens when
   someone else changed a row first.
+- **viewer**: opens any SQLite database, lists its tables, and shows the one you choose.
 - **sales**: a DataTable worked on with pandas: its rows as a DataFrame, some of them changed
   and put back, and a group-by shown in a second table.
 - **dates**: a planner with a Calendar, DatePickers (one with a time, one that can be empty),

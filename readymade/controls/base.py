@@ -123,6 +123,8 @@ class Control:
 
     # Properties holding a file path, and the files to offer for them: {prop: {label: patterns}}.
     file_props: dict[str, dict[str, str]] = {}
+    # The project's folder a file chosen from elsewhere is copied into: {prop: folder}, if not images.
+    file_folders: dict[str, str] = {}
     # A list property the designer edits in a dialog of its own, not as lines: {property: dialog}
     # (a DataTable's columns: "columns").
     prop_dialogs: dict[str, str] = {}
@@ -222,6 +224,26 @@ class Control:
     def designer_changed(cls, spec, prop):
         """The designer changed prop in spec (a .form control entry): tidy the others to suit,
         like a value that must stay within a new max. Raise ValueError to refuse the change."""
+
+    @classmethod
+    def designer_set(cls, spec, prop, before, folder):
+        """After designer_changed(): what else a choice in the Properties panel brings, like a
+        database table's columns. before is spec as it was; folder the project's, for files.
+        Raise ValueError to refuse the change."""
+
+    @classmethod
+    def design_choices(cls, spec, prop, folder):
+        """The values the designer offers for a property (choices(), or some that depend on
+        the control's others, like a database's tables), or None: any."""
+        return cls.choices(prop)
+
+    @classmethod
+    def bundles(cls, spec, prop):
+        """Whether Make EXE includes the file a property (one of file_props) names."""
+        return True
+
+    def form_loading(self):
+        """The form's controls are all made, and its load event is about to run."""
 
     def create_widget(self, parent):
         raise NotImplementedError
@@ -500,6 +522,7 @@ class Control:
             widget.bind("<Enter>", lambda e: _tip.wait(self, e.x_root, e.y_root), add="+")
             for sequence in ("<Leave>", "<ButtonPress>", "<KeyPress>"):
                 widget.bind(sequence, lambda e: _tip.hide(), add="+")
+            widget.bind("<Destroy>", lambda e: _tip.forget(self), add="+")
 
 
 class _Tip:
@@ -543,6 +566,14 @@ class _Tip:
             except tk.TclError:
                 pass
             self.window = None
+
+    def forget(self, control):
+        """control is going: so does its tooltip, waiting or showing. (Tk would keep the wait,
+        whose command is named by an address in memory: another widget's could have the same
+        name by the time it's canceled, and be deleted for it.)"""
+        if (self.job and self.job[0] is control.widget) or (
+                self.window is not None and self.window.master is control.widget):
+            self.hide()
 
 
 _tip = _Tip()

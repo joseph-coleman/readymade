@@ -10,12 +10,14 @@ from __future__ import annotations
 
 import datetime
 import json
+import sqlite3
 import tkinter as tk
 from tkinter import ttk
 
 from readymade.controls.datatable import FORMATS, KINDS, ColumnKind
 from readymade.ide import helptext
 from readymade.ide.dialog import Dialog
+from readymade.ide.tooltips import tip
 
 # The settings shown for each kind (the others are hidden), beyond those every kind has.
 FITS = {
@@ -89,12 +91,14 @@ def line_of(kind):
 
 
 class ColumnsEditor(Dialog):
-    """Edit a DataTable's columns: apply(text) is given them with OK, one per line."""
+    """Edit a DataTable's columns: apply(text) is given them with OK, one per line.
+    database, if the DataTable has one, gives its table's columns, for From Database."""
 
-    def __init__(self, app, title, definitions, apply):
+    def __init__(self, app, title, definitions, apply, database=None):
         super().__init__(app, title, resizable=True, padding=8)
         self.withdraw()  # (out of sight while it's made, measured and placed: shown once, not jumping about)
         self.apply = apply
+        self.database = database
         self.columns = [_fields_of(ColumnKind.of(d)) for d in definitions] or [_fields_of(ColumnKind("Column1"))]
         self._loading = False
 
@@ -159,6 +163,10 @@ class ColumnsEditor(Dialog):
         for label, command in (("Add", self.add), ("Delete", self.delete), ("Move Up", lambda: self.move(-1)),
                                ("Move Down", lambda: self.move(1))):
             ttk.Button(buttons, text=label, command=command).pack(side=tk.LEFT, padx=(0, 4))
+        if database is not None:
+            self.from_database = ttk.Button(body, text="From Database", command=self.add_from_database)
+            self.from_database.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+            tip(self.from_database, "Add the columns its database table has and this list hasn't; these stay as they are")
         self.add_buttons(enter=False, help=lambda: helptext.dialog("columns"))
         self._show_list(0)
         self._steady_size(over=app.root)
@@ -224,6 +232,21 @@ class ColumnsEditor(Dialog):
         self._show_list(at)
         self.rows["name"][1].focus_set()
         self.rows["name"][1].select_range(0, tk.END)
+
+    def add_from_database(self):
+        """Add the database table's columns that aren't here, last; those here stay as they are."""
+        try:
+            found = [_fields_of(ColumnKind.of(definition)) for definition in self.database()]
+        except (OSError, ValueError, sqlite3.Error) as e:
+            self.note.configure(text=f"Can't read the database: {e}")
+            self.bell()
+            return
+        here = {c["name"].strip().lower() for c in self.columns}
+        new = [fields for fields in found if fields["name"].lower() not in here]
+        self.columns += new
+        self._show_list(len(self.columns) - 1 if new else self.chosen())
+        self.note.configure(text=f"Added {', '.join(fields['name'] for fields in new)}" if new
+                            else "Nothing to add: every column of the database's table is here")
 
     def delete(self):
         at = self.chosen()

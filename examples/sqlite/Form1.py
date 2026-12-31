@@ -3,17 +3,17 @@ spreadsheet, and saved back. README.md walks through it."""
 
 import sqlite3
 
-from readymade import Form, app_path, msgbox
+from readymade import Form, msgbox, user_path
 from readymade.controls import ConflictError, DataError
 
-DATABASE = "inventory.db"  # (next to Form1.py: made by make_database() the first time it runs)
+DATABASE = "inventory.db"  # (next to Form1.py: made by make_database() the first time it runs; see user_path())
 LOW = "#fff2cc"  # rows with no more in stock than their Reorder at
 
 
 class Form1(Form):
     def Form_load(self):
-        if not app_path(DATABASE).exists():
-            make_database(app_path(DATABASE))
+        if not user_path(DATABASE).exists():
+            make_database(user_path(DATABASE))
         self.load_items()
 
     def load_items(self):
@@ -21,7 +21,7 @@ class Form1(Form):
         # The columns come from the table's: their kinds from its types (DECIMAL is money, DATE a
         # date), their rules from NOT NULL, UNIQUE and DEFAULT, and id, its key, numbered by the
         # database (readonly: a new row's is filled in when it's saved).
-        odd = items.load_sql(DATABASE, "items")
+        odd = items.load_sql(dbfile=DATABASE, dbtable="items")
         items.columns["id"].hidden = True  # (it tells rows apart; nobody needs to see it)
         # A category is text in the database; here it's one of the categories table's.
         names = [name for (name,) in items.database.execute("SELECT name FROM categories ORDER BY name")]
@@ -107,7 +107,7 @@ class Form1(Form):
         if row >= len(self.Items.rows) or self.Items[row, "id"] is None:
             self.Status.text = "Choose a row that's been saved first"
             return
-        other = sqlite3.connect(app_path(DATABASE))  # (its own connection: another program, as it were)
+        other = sqlite3.connect(user_path(DATABASE))  # (its own connection: another program, as it were)
         with other:  # (commits)
             other.execute('UPDATE items SET "In stock" = "In stock" + 10 WHERE id = ?', (self.Items[row, "id"],))
         other.close()

@@ -248,3 +248,4 @@ def test_garbage_is_collected_on_the_gui_thread_while_a_window_runs():
     root.update()
     root.destroy()
     assert gc.isenabled()  # back to normal once the window has closed
+    assert not root.tk.call("after", "info")  # (no timer left whose command is gone)

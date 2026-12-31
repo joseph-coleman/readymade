@@ -139,12 +139,12 @@ class ProjectFiles(Part):
         self.app.update_title()
         self.immediate.write(f"--- Renamed {relative} to {renamed}. ---\n")
         if uses:
-            self.immediate.write(f"--- {', '.join(uses)} showed {relative}: choose the picture again in the "
+            self.immediate.write(f"--- {', '.join(uses)} used {relative}: choose the file again in the "
                                  "Properties panel. ---\n")
         return renamed
 
     def _forms_using(self, path):
-        """The controls (Form1.Image1) whose pictures are path, or in it if it's a folder."""
+        """The controls (Form1.Image1) whose files (a picture, a database) are path, or in it if it's a folder."""
         found = []
         for form in self.project.forms():
             try:

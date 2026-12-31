@@ -315,3 +315,29 @@ def test_renaming_outside_the_panel_keeps_the_panel_on_the_control(app):
     assert app.properties.current == "btnFirst"
     form.add_control("Button", 352, 76, 152, 28)  # gets the free name Button1
     assert (form.design.control("Button1")["top"], form.design.control("btnFirst")["top"]) == (76, 40)
+
+
+def test_a_closed_forms_tooltip_isnt_left_waiting(make_form):
+    form = make_form(("Button", "Save", {"tooltip": "Save the file"}))
+    root = form.root.master  # (the program's hidden window, still there after)
+    before = set(root.tk.splitlist(root.tk.call("after", "info")))
+    form.Save.widget.event_generate("<Enter>", x=5, y=5)
+    assert _tip.job is not None
+    form.close()
+    assert _tip.job is None
+    assert not set(root.tk.splitlist(root.tk.call("after", "info"))) - before
+
+
+def test_a_closed_dialogs_tip_isnt_left_waiting(display):
+    from readymade.ide import tooltips
+
+    root = tk.Tk()
+    button = tk.Button(root, text="Aa")
+    button.pack()
+    tooltips.tip(button, "Match case")
+    root.update()
+    button.event_generate("<Enter>")
+    assert tooltips._Tip.job is not None
+    button.destroy()
+    assert tooltips._Tip.job is None and not root.tk.call("after", "info")
+    root.destroy()
