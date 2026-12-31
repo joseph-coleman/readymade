@@ -9,12 +9,16 @@ three o'clock.
 
 from __future__ import annotations
 
+import math
 import tkinter as tk
+
+from readymade import scaling
 
 ARROWS = {"": tk.NONE, "start": tk.FIRST, "end": tk.LAST, "both": tk.BOTH}
 ARC_STYLES = ("pie", "chord", "arc")
 ANCHORS = ("nw", "n", "ne", "w", "center", "e", "sw", "s", "se")
 DASH = (6, 4)
+ARROW_SHAPE = (8, 10, 3)  # (Tk's usual arrowhead)
 
 
 class Shape:
@@ -52,34 +56,40 @@ class Shape:
         self.move(0, value - self.y)
 
     def _origin(self):
-        points = self._tk.coords(self._item)
+        points = self._coords()
         if self.kind == "circle":
             return _number((points[0] + points[2]) / 2), _number((points[1] + points[3]) / 2)
         return _number(points[0]), _number(points[1])
+
+    def _coords(self):
+        return [scaling.units(v) for v in self._tk.coords(self._item)]
 
     @property
     def points(self):
         """Its points as [(x, y), ...]: a line's or polygon's corners, a rectangle's, oval's or
         arc's top left and bottom right corners, a text's or picture's anchor point."""
-        values = [_number(v) for v in self._tk.coords(self._item)]
+        values = [_number(v) for v in self._coords()]
         return list(zip(values[::2], values[1::2]))
 
     @points.setter
     def points(self, points):
-        self._tk.coords(self._item, *flatten(points))
+        self._tk.coords(self._item, *map(scaling.exact, flatten(points)))
 
     @property
     def bounds(self):
         """(left, top, right, bottom) of the area it covers, including its outline."""
-        return self._tk.bbox(self._item)
+        area = self._tk.bbox(self._item)
+        if not area or scaling.factor == 1:
+            return area
+        return (*(math.floor(scaling.units(v)) for v in area[:2]), *(math.ceil(scaling.units(v)) for v in area[2:]))
 
     def move(self, dx, dy):
         """Move it dx pixels right and dy pixels down (negative numbers go left and up)."""
-        self._tk.move(self._item, dx, dy)
+        self._tk.move(self._item, scaling.exact(dx), scaling.exact(dy))
 
     def overlaps(self, other):
         """Whether its area (its bounds) overlaps another shape's: a simple collision test."""
-        mine, theirs = self.bounds, other.bounds
+        mine, theirs = (shape._tk.bbox(shape._item) for shape in (self, other))
         if not mine or not theirs:
             return False
         return mine[0] < theirs[2] and theirs[0] < mine[2] and mine[1] < theirs[3] and theirs[1] < mine[3]
@@ -120,13 +130,13 @@ class Shape:
         """How thick its line is, in pixels."""
         if self.kind in ("text", "picture"):
             raise AttributeError(f"a {self.kind} has no thickness")
-        return _number(float(self._tk.itemcget(self._item, "width")))
+        return _number(scaling.units(float(self._tk.itemcget(self._item, "width"))))
 
     @thickness.setter
     def thickness(self, value):
         if self.kind in ("text", "picture"):
             raise AttributeError(f"a {self.kind} has no thickness")
-        self._tk.itemconfigure(self._item, width=value)
+        self._tk.itemconfigure(self._item, width=scaling.exact(value))
 
     @property
     def text(self):

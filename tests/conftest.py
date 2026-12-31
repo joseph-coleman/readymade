@@ -9,6 +9,8 @@ from tkinter import messagebox
 
 import pytest
 
+os.environ["READYMADE_SCALE"] = "1"  # sizes as on a usual screen, whatever this one is (test_scaling.py tries others)
+
 
 def _ends_with_us():
     """In the Xvfb process, before it starts: Linux ends it when the test run's process does,

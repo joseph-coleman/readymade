@@ -24,6 +24,7 @@ def test_launcher_imports_everything_and_shows_the_startup_form(project):
     source = package.launcher_source(project, "Main")
     assert "import Main, Settings, helpers" in source
     assert source.endswith("forms.Main.show()\nmain_loop()\n")
+    assert source.index("before_window()") < source.index("import Main")  # (Windows wants to know first)
     compile(source, "launcher", "exec")
     launcher = package.write_launcher(project, "Main")
     assert launcher == project.folder / "build" / "readymade" / package.LAUNCHER

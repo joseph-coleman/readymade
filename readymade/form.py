@@ -26,7 +26,7 @@ import sys
 import tkinter as tk
 from pathlib import Path
 
-from readymade import appearance, data, events, formfile, forms, keys, menus, names, pictures
+from readymade import appearance, data, events, formfile, forms, keys, menus, names, pictures, scaling
 from readymade.controls import (GRID_CELL, REGISTRY, ControlArray, Event, OptionButton, TabIndex, TabStop, WidgetText,
                                 control_of, create, focus_widget, inner_for, option_group, repaint_inside,
                                 show_as_default, tab_numbers)
@@ -195,8 +195,10 @@ def _project_icon(folder):
 def app_root():
     global _app
     if _app is None:
+        scaling.before_window()
         _app = tk.Tk()
         _app.withdraw()
+        scaling.after_window(_app)
     return _app
 
 
@@ -255,8 +257,8 @@ class Form:
         self.root = tk.Toplevel(self._master or app_root())
         self.root.withdraw()
         self.root.title(design.text)
-        self.root.geometry(f"{design.width}x{design.height}")
         self._size = (design.width, design.height)
+        self._resize()
         self._usual_background = self.root.cget("background")
         self.backcolor = design.backcolor  # before the controls, which may show it
         self.cursor = design.cursor
@@ -265,7 +267,8 @@ class Form:
         self._apply_limits()
         self.controls = {}
         self._containers = {}  # control name -> the Frame (or Grid) it's in, or None
-        self._designed_size = self._configured_size = (design.width, design.height)
+        self._designed_size = (design.width, design.height)
+        self._configured_size = tuple(map(scaling.px, self._designed_size))  # (in the screen's own pixels)
         self._on_form = []  # the controls straight on the form (the rest follow their Frame)
         self._specs = {}  # control name -> its .form spec (a control array's add() copies one)
         self._added = set()  # the names of controls made while the program runs (add_control, add())
@@ -340,7 +343,7 @@ class Form:
     @width.setter
     def width(self, value):
         self._size = (int(value), self._size[1])
-        self.root.geometry(f"{self._size[0]}x{self._size[1]}")
+        self._resize()
 
     @property
     def height(self):
@@ -350,7 +353,12 @@ class Form:
     @height.setter
     def height(self, value):
         self._size = (self._size[0], int(value))
-        self.root.geometry(f"{self._size[0]}x{self._size[1]}")
+        self._resize()
+
+    def _resize(self):
+        """Give the window the size in _size."""
+        width, height = map(scaling.px, self._size)
+        self.root.geometry(f"{width}x{height}")
 
     @property
     def backcolor(self):
@@ -410,9 +418,10 @@ class Form:
     def _apply_limits(self):
         limits, root = self._limits, self.root
         root.resizable(self._resizable, self._resizable)
-        root.minsize(limits["minwidth"] or 1, limits["minheight"] or 1)
+        root.minsize(scaling.px(limits["minwidth"]) or 1, scaling.px(limits["minheight"]) or 1)
         # (No limit: the screen's size, Tk's own maximum.)
-        root.maxsize(limits["maxwidth"] or root.winfo_screenwidth(), limits["maxheight"] or root.winfo_screenheight())
+        root.maxsize(scaling.px(limits["maxwidth"]) or root.winfo_screenwidth(),
+                     scaling.px(limits["maxheight"]) or root.winfo_screenheight())
 
     @property
     def default_button(self):
@@ -819,8 +828,7 @@ class Form:
         self._design_order.append(control.name)
         container = self.controls.get(self._containers[control.name])
         if container is None:
-            grown = (self._size[0] - self._designed_size[0], self._size[1] - self._designed_size[1])
-            control.follow_container(*grown)
+            control.follow_container(*self._growth())
         elif container.arranges_inside:
             container.arrange()
         else:
@@ -828,11 +836,21 @@ class Form:
         self._connect(control)
         return control
 
+    def _growth(self):
+        """How much bigger it is than designed, across and down. On a high-DPI screen its exact
+        size can be a fraction off _size: counted, so what's anchored to its edges reaches them."""
+        grown = []
+        for size, designed, pixels in zip(self._size, self._designed_size, self._configured_size):
+            now = scaling.units(pixels)
+            grown.append(0 if size == designed else (now if round(now) == size else size) - designed)
+        return grown
+
     def _on_configure(self, e):
         # (Compared with the last size seen here: the width and height setters change _size first.)
         if e.widget is self.root and (e.width, e.height) != self._configured_size and e.width > 1:
-            self._size = self._configured_size = (e.width, e.height)
-            across, down = e.width - self._designed_size[0], e.height - self._designed_size[1]
+            self._configured_size = (e.width, e.height)
+            self._size = (round(scaling.units(e.width)), round(scaling.units(e.height)))
+            across, down = self._growth()
             for control in self._on_form:  # anchors: before Form_resize, so it sees where they went
                 control.follow_container(across, down)
             self._fire("resize")

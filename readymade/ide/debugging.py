@@ -23,6 +23,7 @@ from readymade.ide import helptext
 from readymade.ide.dialog import Dialog
 from readymade.ide.tooltips import tip
 from readymade.protocol import STEPPING, Cmd, Event, Reason
+from readymade.scaling import px
 
 
 
@@ -297,31 +298,31 @@ class WatchDialog(Dialog):
         self.kind = tk.StringVar(self, watch.get("kind", "watch"))
 
         body = self.body
-        ttk.Label(body, text="Expression:").grid(row=0, column=0, sticky="w", pady=4)
+        ttk.Label(body, text="Expression:").grid(row=0, column=0, sticky="w", pady=px(4))
         entry = ttk.Entry(body, textvariable=self.expression, width=44)
-        entry.grid(row=0, column=1, sticky="we", padx=(8, 0))
-        context = ttk.LabelFrame(body, text="Context", padding=8)
-        context.grid(row=1, column=0, columnspan=2, sticky="we", pady=(8, 0))
-        ttk.Label(context, text="File:").grid(row=0, column=0, sticky="w", pady=2)
+        entry.grid(row=0, column=1, sticky="we", padx=px(8, 0))
+        context = ttk.LabelFrame(body, text="Context", padding=px(8))
+        context.grid(row=1, column=0, columnspan=2, sticky="we", pady=px(8, 0))
+        ttk.Label(context, text="File:").grid(row=0, column=0, sticky="w", pady=px(2))
         files = ttk.Combobox(context, textvariable=self.file, state="readonly", width=30,
                              values=[ALL_FILES, *self.files])
-        files.grid(row=0, column=1, sticky="w", padx=(8, 0))
+        files.grid(row=0, column=1, sticky="w", padx=px(8, 0))
         tip(files, "Only in this file's code, or (All files) anywhere in the project")
         files.bind("<<ComboboxSelected>>", lambda e: self._file_chosen())
-        ttk.Label(context, text="Function:").grid(row=1, column=0, sticky="w", pady=2)
+        ttk.Label(context, text="Function:").grid(row=1, column=0, sticky="w", pady=px(2))
         self.functions = ttk.Combobox(context, textvariable=self.function, state="readonly", width=30)
-        self.functions.grid(row=1, column=1, sticky="w", padx=(8, 0))
+        self.functions.grid(row=1, column=1, sticky="w", padx=px(8, 0))
         tip(self.functions, "Only while this function runs, with its variables; (All functions): its file's "
                             "names, or anywhere the program is")
         self._file_chosen(keep=True)
-        kinds = ttk.LabelFrame(body, text="Watch type", padding=8)
-        kinds.grid(row=2, column=0, columnspan=2, sticky="we", pady=(8, 0))
+        kinds = ttk.LabelFrame(body, text="Watch type", padding=px(8))
+        kinds.grid(row=2, column=0, columnspan=2, sticky="we", pady=px(8, 0))
         for value, label in KINDS:
             choice = ttk.Radiobutton(kinds, text=label, value=value, variable=self.kind)
             choice.pack(anchor="w")
             tip(choice, KIND_TIPS[value])
-        self.note = ttk.Label(body, style="Note.TLabel", wraplength=380)
-        self.note.grid(row=3, column=0, columnspan=2, sticky="w", pady=(8, 0))
+        self.note = ttk.Label(body, style="Note.TLabel", wraplength=px(380))
+        self.note.grid(row=3, column=0, columnspan=2, sticky="w", pady=px(8, 0))
         for variable in (self.kind, self.function):
             variable.trace_add("write", lambda *_: self._update_note())
         self._update_note()
@@ -375,9 +376,9 @@ class QuickWatch(Dialog):
                              highlightthickness=0)
         self.value.insert("1.0", info.get("value", ""))
         self.value.configure(state=tk.DISABLED)
-        self.value.pack(fill=tk.BOTH, expand=True, pady=(4, 0))
+        self.value.pack(fill=tk.BOTH, expand=True, pady=px(4, 0))
         if info.get("type"):
-            ttk.Label(body, text=f"Type: {info['type']}", style="Note.TLabel").pack(anchor="w", pady=(4, 0))
+            ttk.Label(body, text=f"Type: {info['type']}", style="Note.TLabel").pack(anchor="w", pady=px(4, 0))
         self.add_buttons(ok="Add Watch", cancel="Close", tips={"Add Watch": "Keep watching it (Debug > Add Watch)"})
         self.focus_set()
 
@@ -409,33 +410,33 @@ class BreakpointDialog(Dialog):
 
         body = self.body
         ttk.Label(body, text=f"Stop at line {line}...").grid(row=0, column=0, columnspan=3, sticky="w")
-        ttk.Label(body, text="When this is true:").grid(row=1, column=0, sticky="w", pady=(8, 4))
+        ttk.Label(body, text="When this is true:").grid(row=1, column=0, sticky="w", pady=px(8, 4))
         entry = ttk.Entry(body, textvariable=self.condition, width=40)
-        entry.grid(row=1, column=1, columnspan=2, sticky="we", padx=(8, 0), pady=(8, 4))
+        entry.grid(row=1, column=1, columnspan=2, sticky="we", padx=px(8, 0), pady=px(8, 4))
         ttk.Label(body, text="An expression, like total > 100. Empty: whenever it's reached.",
-                  style="Note.TLabel").grid(row=2, column=1, columnspan=2, sticky="w", padx=(8, 0))
-        ttk.Label(body, text="Hit count:").grid(row=3, column=0, sticky="w", pady=(8, 4))
+                  style="Note.TLabel").grid(row=2, column=1, columnspan=2, sticky="w", padx=px(8, 0))
+        ttk.Label(body, text="Hit count:").grid(row=3, column=0, sticky="w", pady=px(8, 4))
         modes = ttk.Combobox(body, textvariable=self.mode, values=[label for _, label in HIT_MODES],
                              state="readonly", width=32)
-        modes.grid(row=3, column=1, sticky="w", padx=(8, 0), pady=(8, 4))
+        modes.grid(row=3, column=1, sticky="w", padx=px(8, 0), pady=px(8, 4))
         tip(modes, "Pause only on some of the times the line is reached (counted from the start of each run, "
                    "when the condition is true): the nth, from the nth on, or every nth")
         self.count = ttk.Spinbox(body, from_=1, to=1_000_000, textvariable=self.hits, width=7)
-        self.count.grid(row=3, column=2, sticky="w", padx=(4, 0), pady=(8, 4))
+        self.count.grid(row=3, column=2, sticky="w", padx=px(4, 0), pady=px(8, 4))
         self.mode.trace_add("write", lambda *_: self._mode_chosen())
         self._mode_chosen()
         logs = ttk.Checkbutton(body, text="Instead of stopping, write this in the Immediate window:",
                                variable=self.logs, command=self._logs_chosen)
-        logs.grid(row=4, column=0, columnspan=3, sticky="w", pady=(12, 4))
+        logs.grid(row=4, column=0, columnspan=3, sticky="w", pady=px(12, 4))
         tip(logs, "A logpoint: the program carries on, writing the message each time (the print() you'd add "
                   "and later remove). It's a diamond in the line numbers.")
         self.log_entry = ttk.Entry(body, textvariable=self.log, width=40)
-        self.log_entry.grid(row=5, column=1, columnspan=2, sticky="we", padx=(8, 0))
+        self.log_entry.grid(row=5, column=1, columnspan=2, sticky="we", padx=px(8, 0))
         ttk.Label(body, text="Names in {braces} show their values: total is {subtotal}",
-                  style="Note.TLabel").grid(row=6, column=1, columnspan=2, sticky="w", padx=(8, 0))
+                  style="Note.TLabel").grid(row=6, column=1, columnspan=2, sticky="w", padx=px(8, 0))
         self._logs_chosen()
-        self.note = ttk.Label(body, style="Note.TLabel", wraplength=420)
-        self.note.grid(row=7, column=0, columnspan=3, sticky="w", pady=(8, 0))
+        self.note = ttk.Label(body, style="Note.TLabel", wraplength=px(420))
+        self.note.grid(row=7, column=0, columnspan=3, sticky="w", pady=px(8, 0))
         self.add_buttons(help=lambda: helptext.dialog("breakpoint"))
         entry.focus_set()
 

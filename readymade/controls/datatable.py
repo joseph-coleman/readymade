@@ -40,7 +40,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import data as sql
-from readymade import frames, keys, numberformats
+from readymade import frames, keys, numberformats, scaling
 from readymade.appearance import CHECK_MARK, check_color
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, _tip, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
@@ -1631,12 +1631,12 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     def _show_columns(self, keep_widths=False):
         """The Treeview's columns as the definitions say: headings, alignment, widths (shared
         out again, or kept as they were, with keep_widths)."""
-        widths = self.widths if keep_widths else None
+        widths = self._pixel_widths() if keep_widths else None
         ids = [f"c{i}" for i in range(len(self._kinds))]
         self._tree.configure(columns=ids, displaycolumns=[ids[i] for i in self._view_columns()])
         for i, kind in enumerate(self._kinds):
             anchor = {"number": "e", "money": "e", "check": "center"}.get(kind.kind, "w")  # (dates, times: as text)
-            self._tree.column(ids[i], anchor=anchor, stretch=False, minwidth=NARROWEST)
+            self._tree.column(ids[i], anchor=anchor, stretch=False, minwidth=scaling.px(NARROWEST))
             self._tree.heading(ids[i], text=kind.label, anchor=anchor, command=lambda c=i: self._header_clicked(c))
         self._sorted = None
         if widths and len(widths) == len(ids):
@@ -1740,7 +1740,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         taken = sum(int(self._tree.column(f"c{column}", "width")) for column in self._sized
                     if column in self._view_columns())
         least = [self._header_width(heading, self._kinds[column]) for column in free]
-        for column, share in zip(free, _shared(width - 6 - taken, least)):  # (inside its border: 2 px a side, or more)
+        for column, share in zip(free, _shared(width - scaling.px(6) - taken, least)):  # (inside its border: 2 px a side, or more)
             self._tree.column(f"c{column}", width=share)
 
     @property
@@ -1749,6 +1749,10 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         by header or number: table.widths = {"Item": 160}. A width set (or autosized, or dragged
         at a header's edge) stays as it is when the table's size changes; the other columns
         share what's left."""
+        return [round(scaling.units(width)) for width in self._pixel_widths()]
+
+    def _pixel_widths(self):
+        """widths, in the screen's own pixels."""
         return [int(self._tree.column(f"c{i}", "width")) for i in range(len(self._kinds))]
 
     @widths.setter
@@ -1761,7 +1765,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 raise ValueError(f"{len(widths)} widths for {len(self._kinds)} columns")
             chosen = dict(enumerate(widths))
         for column, width in chosen.items():
-            self._tree.column(f"c{column}", width=max(NARROWEST, int(width)))
+            self._tree.column(f"c{column}", width=scaling.px(max(NARROWEST, int(width))))
         self._sized |= set(chosen)
         self._fit_columns()  # (the others share what's left)
         self._follow()
@@ -1774,8 +1778,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         for column in chosen:
             kind = self._kinds[column]
             texts = {kind.show(row[column]) for row in self._data} | set(kind.choices)
-            widest = max((cell.measure(text) for text in texts), default=0) + PADDING
-            self._tree.column(f"c{column}", width=max(NARROWEST, widest, self._header_width(heading, kind)))
+            widest = max((cell.measure(text) for text in texts), default=0) + scaling.px(PADDING)
+            self._tree.column(f"c{column}", width=max(scaling.px(NARROWEST), widest, self._header_width(heading, kind)))
         self._sized |= set(chosen)
         self._fit_columns()  # (the others share what's left)
         self._follow()
@@ -1789,7 +1793,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     @staticmethod
     def _header_width(heading, kind):
-        return heading.measure(kind.label + " \u25b2") + PADDING  # (with room for a sort's arrow)
+        return heading.measure(kind.label + " \u25b2") + scaling.px(PADDING)  # (with room for a sort's arrow)
 
     def _scrolled_across(self, bar, first, last):
         bar.set(first, last)
@@ -1801,7 +1805,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
 
     def _see_column(self, column):
         """Scroll sideways to show a column (a Treeview's see() only scrolls up and down)."""
-        widths = self.widths
+        widths = self._pixel_widths()
         shown = self._view_columns()
         total, view = sum(widths[c] for c in shown), self._tree.winfo_width()
         if total <= view or view <= 1 or column not in shown:
@@ -3036,9 +3040,9 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
                 self.widget.after_idle(self._edit_out_of_sight)
             return
         x, y, w, h = box
-        color = self._cursor_color(iid in self._tree.selection())
-        for line, (lx, ly, lw, lh) in zip(self._lines, ((x, y, w, 2), (x, y + h - 2, w, 2), (x, y, 2, h),
-                                                         (x + w - 2, y, 2, h))):
+        color, thick = self._cursor_color(iid in self._tree.selection()), scaling.px(2)
+        for line, (lx, ly, lw, lh) in zip(self._lines, ((x, y, w, thick), (x, y + h - thick, w, thick),
+                                                         (x, y, thick, h), (x + w - thick, y, thick, h))):
             line.configure(background=color)
             line.place(x=lx, y=ly, width=lw, height=lh)
             line.lift()
@@ -3434,11 +3438,11 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         back = self._background() or style.lookup(name, "fieldbackground") or "#ffffff"
         fore = self._foreground() or style.lookup(name, "foreground") or "#000000"
         edge = self._cursor_color(self._iid(self._cur[0]) in self._tree.selection())  # (as the cursor's, on a chosen row too)
-        box = tk.Frame(self._tree, background=back, bd=0, highlightthickness=1,
+        box = tk.Frame(self._tree, background=back, bd=0, highlightthickness=scaling.line(1),
                        highlightbackground=edge, highlightcolor=edge)
         editor = tk.Entry(box, relief="flat", bd=0, highlightthickness=0, background=back, foreground=fore,
                           insertbackground=fore, justify="right" if kind.kind in ("number", "money") else "left")
-        editor.pack(fill="both", expand=True, padx=(2, 1))  # (the text a little in, as a cell's is)
+        editor.pack(fill="both", expand=True, padx=(scaling.px(2), scaling.px(1)))  # (the text a little in, as a cell's is)
         self._editor_box = box
         return editor
 

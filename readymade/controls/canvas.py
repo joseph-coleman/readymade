@@ -5,7 +5,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import font as tkfont
 
-from readymade import appearance, pictures
+from readymade import appearance, pictures, scaling
 from readymade import shapes as _shapes
 from readymade.controls.base import Control, Event, _inside, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Tooltip
@@ -63,7 +63,7 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
         if self._pressed_at is None or not _inside(e):
             return False
         x, y = self._pressed_at
-        return abs(e.x - x) <= 4 and abs(e.y - y) <= 4
+        return max(abs(e.x - x), abs(e.y - y)) <= scaling.px(4)
 
     @property
     def border(self):
@@ -73,7 +73,7 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
     @border.setter
     def border(self, value):
         self._border = bool(value)
-        self.widget.configure(bd=int(self._border), relief="solid" if self._border else "flat")
+        self.widget.configure(bd=scaling.line(int(self._border)), relief="solid" if self._border else "flat")
 
     def bind_event(self, event, handler):
         if event not in self._events:
@@ -83,8 +83,9 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
         def callback(e):
             if event == "click" and not self._is_click(e):
                 return
-            x, y = int(self.widget.canvasx(e.x)), int(self.widget.canvasy(e.y))
-            handler(*(x, y, self.shape_at(x, y)) if with_shape else (x, y))
+            across, down = int(self.widget.canvasx(e.x)), int(self.widget.canvasy(e.y))
+            x, y = scaling.whole(across), scaling.whole(down)
+            handler(*(x, y, self._shape_under(across, down)) if with_shape else (x, y))
 
         self.widget.bind(sequence, callback, add="+")
 
@@ -95,7 +96,8 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
         arrow puts an arrowhead at the "start", the "end" or "both"."""
         _shapes.check_choice("arrow", arrow, tuple(_shapes.ARROWS))
         return self._add("line", "line", (x1, y1, x2, y2, *more), group, fill=color, width=thickness,
-                         dash=_shapes.DASH if dashed else "", arrow=_shapes.ARROWS[arrow], capstyle="round")
+                         dash=_dash(dashed), arrow=_shapes.ARROWS[arrow],
+                         arrowshape=tuple(map(scaling.exact, _shapes.ARROW_SHAPE)), capstyle="round")
 
     def rectangle(self, left, top, width, height, color="#000000", fill="", thickness=1, dashed=False, group="") -> Shape:
         """A rectangle with its top left corner at (left, top)."""
@@ -141,16 +143,18 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
     def picture(self, x, y, path, anchor="nw", group="") -> Shape:
         """A picture from a file (see the Image control), with its anchor point at (x, y)."""
         _shapes.check_choice("anchor", anchor, _shapes.ANCHORS)
-        photo, _ = pictures.load(self.folder / path, master=self.widget)
+        photo, _ = pictures.load(self.folder / path, master=self.widget, zoom=scaling.factor)
         return self._add("picture", "image", (x, y), group, photo=photo, image=photo, anchor=anchor)
 
     def point(self, x, y, color="#000000", group="") -> Shape:
         """A single pixel: a tiny shape, fine by the hundred. For many thousands, draw on an Image instead."""
-        return self._add("point", "line", (x, y, x + 1, y), group, fill=color)
+        return self._add("point", "line", (x, y, x + 1, y), group, fill=color, width=1)
 
     def _add(self, kind, tk_type, coords, group, photo=None, **options) -> Shape:
+        if "width" in options:
+            options["width"] = scaling.exact(options["width"])
         try:
-            item = getattr(self.widget, f"create_{tk_type}")(*coords, **options)
+            item = getattr(self.widget, f"create_{tk_type}")(*map(scaling.exact, coords), **options)
         except tk.TclError as e:
             raise ValueError(str(e)) from None
         return self._shape_set.add(kind, item, group, photo)
@@ -164,6 +168,10 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
 
     def shape_at(self, x, y) -> Shape | None:
         """The front-most visible shape at (x, y), or None."""
+        return self._shape_under(scaling.exact(x), scaling.exact(y))
+
+    def _shape_under(self, x, y):
+        """shape_at(), for a point in the screen's own pixels."""
         for item in reversed(self.widget.find_overlapping(x, y, x, y)):
             shape = self._shape_set.get(item)
             if shape is not None and self.widget.itemcget(item, "state") != tk.HIDDEN:
@@ -176,5 +184,9 @@ class Canvas(BackColor, Cursor, Tooltip, Anchored, Control):
             shape.delete()
 
 
+def _dash(dashed):
+    return tuple(map(scaling.px, _shapes.DASH)) if dashed else ""
+
+
 def _outlined(color, fill, thickness, dashed):
-    return {"outline": color or "", "fill": fill or "", "width": thickness, "dash": _shapes.DASH if dashed else ""}
+    return {"outline": color or "", "fill": fill or "", "width": thickness, "dash": _dash(dashed)}

@@ -83,6 +83,8 @@ _SHIFTED = {
     "braceleft": "[", "braceright": "]", "colon": ";", "quotedbl": "'", "less": ",", "greater": ".",
     "question": "/", "bar": "\\", "asciitilde": "`",
 }
+# (Tk 9 names such a key by its character, not its name: "!", not "exclam".)
+_SHIFTED |= dict(zip('!@#$%^&*()_+{}:"<>?|~', "1234567890-=[];',./\\`"))
 
 
 def key_name(keysym, platform=sys.platform):
@@ -93,7 +95,7 @@ def key_name(keysym, platform=sys.platform):
     if keysym in _NAMES:
         return _NAMES[keysym]
     if len(keysym) == 1:
-        return keysym.upper()
+        return _SHIFTED.get(keysym, keysym.upper())
     if keysym.startswith("KP_") and keysym[3:].isdigit():
         return keysym[3:]
     return _PUNCTUATION.get(keysym) or _SHIFTED.get(keysym, keysym)

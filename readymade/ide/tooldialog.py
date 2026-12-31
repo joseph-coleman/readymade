@@ -13,6 +13,7 @@ from tkinter import ttk
 
 from readymade import formatting, lint, menus
 from readymade.ide.dialog import Dialog
+from readymade.scaling import px
 
 
 class ToolDialog(Dialog):
@@ -24,35 +25,35 @@ class ToolDialog(Dialog):
         self.tools = tools
         self.on_ok = on_ok
         body = self.body
-        ttk.Label(body, wraplength=560, justify="left", text=intro).grid(row=0, column=0, columnspan=5, sticky="w", pady=(0, 8))
+        ttk.Label(body, wraplength=px(560), justify="left", text=intro).grid(row=0, column=0, columnspan=5, sticky="w", pady=px(0, 8))
         for column, heading in enumerate(("Tool", "", "For the project", mine_heading, "")):
-            ttk.Label(body, text=heading, foreground="gray30").grid(row=1, column=column, sticky="w", padx=4)
+            ttk.Label(body, text=heading, foreground="gray30").grid(row=1, column=column, sticky="w", padx=px(4))
 
         self.shared, self.mine, self.status = {}, {}, {}
         row = 1
         for row, (name, tool) in enumerate(tools.items(), start=2):
-            ttk.Label(body, text=name).grid(row=row, column=0, sticky="w", padx=4, pady=2)
-            ttk.Label(body, text=tool.about, style="Note.TLabel").grid(row=row, column=1, sticky="w", padx=4)
+            ttk.Label(body, text=name).grid(row=row, column=0, sticky="w", padx=px(4), pady=px(2))
+            ttk.Label(body, text=tool.about, style="Note.TLabel").grid(row=row, column=1, sticky="w", padx=px(4))
             self.shared[name] = tk.BooleanVar(self, value=name in shared)
             self.mine[name] = tk.BooleanVar(self, value=name in mine)
             ttk.Checkbutton(body, variable=self.shared[name]).grid(row=row, column=2)
             ttk.Checkbutton(body, variable=self.mine[name]).grid(row=row, column=3)
             self.status[name] = ttk.Frame(body)
-            self.status[name].grid(row=row, column=4, sticky="w", padx=4)
+            self.status[name].grid(row=row, column=4, sticky="w", padx=px(4))
 
         self.switch = None
         if switch:
             label, on_shared, on_mine = switch
             row += 1
-            ttk.Separator(body).grid(row=row, column=0, columnspan=5, sticky="ew", pady=6)
+            ttk.Separator(body).grid(row=row, column=0, columnspan=5, sticky="ew", pady=px(6))
             row += 1
-            ttk.Label(body, text=label).grid(row=row, column=0, columnspan=2, sticky="w", padx=4)
+            ttk.Label(body, text=label).grid(row=row, column=0, columnspan=2, sticky="w", padx=px(4))
             self.switch = (tk.BooleanVar(self, value=bool(on_shared)), tk.BooleanVar(self, value=bool(on_mine)))
             ttk.Checkbutton(body, variable=self.switch[0]).grid(row=row, column=2)
             ttk.Checkbutton(body, variable=self.switch[1]).grid(row=row, column=3)
 
         self.where = ttk.Label(body, style="Note.TLabel")
-        self.where.grid(row=row + 1, column=0, columnspan=5, sticky="w", pady=(8, 0))
+        self.where.grid(row=row + 1, column=0, columnspan=5, sticky="w", pady=px(8, 0))
         self.add_buttons()
         self.refresh()
         self.grab_set()
@@ -74,7 +75,7 @@ class ToolDialog(Dialog):
             else:
                 ttk.Label(self.status[name], text="not installed", foreground="#b00020").pack(side=tk.LEFT)
                 if tool.package and has_environment:
-                    ttk.Button(self.status[name], text="Install", command=lambda t=tool: self.install(t)).pack(side=tk.LEFT, padx=4)
+                    ttk.Button(self.status[name], text="Install", command=lambda t=tool: self.install(t)).pack(side=tk.LEFT, padx=px(4))
 
     def install(self, tool):
         if self.app.runner.idle():

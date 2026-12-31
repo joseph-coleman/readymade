@@ -17,6 +17,7 @@ from readymade.ide.dialog import Dialog, ask_string
 from readymade.ide.makeexe import MakeExeDialog
 from readymade.project import ProjectError, check_python, describe_python, find_pythons, requirement_name
 from readymade.ide.part import Part
+from readymade.scaling import px
 
 
 class PythonDialog(Dialog):
@@ -31,13 +32,13 @@ class PythonDialog(Dialog):
         with ThreadPoolExecutor(4) as pool:  # (each is run to ask its version, which is slow one by one)
             versions = list(pool.map(describe_python, [python for _, python, _ in choices]))
         self.choices = [(f"Python {version}   {label}", value) for version, (label, _, value) in zip(versions, choices)]
-        ttk.Label(self.body, text=prompt).pack(anchor="w", pady=(0, 2))
+        ttk.Label(self.body, text=prompt).pack(anchor="w", pady=px(0, 2))
         row = ttk.Frame(self.body)
         row.pack(fill=tk.X)
         self.choice = ttk.Combobox(row, values=[label for label, _ in self.choices], state="readonly", width=70)
         self.choice.current(chosen)
         self.choice.pack(side=tk.LEFT, fill=tk.X, expand=True)
-        ttk.Button(row, text="Browse...", command=self.browse).pack(side=tk.LEFT, padx=(4, 0))
+        ttk.Button(row, text="Browse...", command=self.browse).pack(side=tk.LEFT, padx=px(4, 0))
         self.add_buttons(ok=ok)
         self.center_on(app.root)
         self.choice.focus_set()

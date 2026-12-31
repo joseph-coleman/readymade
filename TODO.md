@@ -3,6 +3,7 @@
 Ideas and gaps noted along the way, roughly by area.
 
 ## Runtime
+- **High-DPI screens**: done, but for: a window moved to a monitor with another scale (Windows stretches it, as the scale is the main screen's; following each monitor would mean resizing every font and control); and Tk 9's `<TouchpadScroll>`: a Mac's trackpad may no longer send `<MouseWheel>`, so the designer, Toolbox and Properties may need it to scroll (check on the Mac).
 - **Menu item `visible`**: Tk can't hide a menu entry; supporting it means rebuilding the menu.
 - **Debugging threads** (future): breaking in threads started with `in_thread` (tracing is only on the program's main thread). First, more examples that use threads, to get a feel for how pausing one thread should affect the others in this kind of program.
 - **Edit and continue** (tabled): VB let you change code while paused. Python can't swap the code of a function that's running, so today edits take effect next run (a note above the code says so).

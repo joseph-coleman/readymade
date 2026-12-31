@@ -8,6 +8,7 @@ from tkinter import ttk
 
 from readymade.ide import options
 from readymade.menus import context_clicks, later
+from readymade.scaling import px
 
 _GRAY = "#888888"  # (seen on light and dark tabs)
 
@@ -43,7 +44,7 @@ class DocumentTabs(ttk.Notebook):
         tab = self.tab_at(x, y)
         if tab is None:
             return None
-        reach = self.cross.width() + 10  # (the × and the tab's own edge)
+        reach = self.cross.width() + px(10)  # (the × and the tab's own edge)
         return tab if self.tab_at(x + reach, y) != tab else None
 
     def _press(self, e):

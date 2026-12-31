@@ -143,6 +143,8 @@ def launcher_source(project, startup):
     icon = project.setting("icon")
     return (
         "# Made by readymade's Make EXE: starts the program. Changes here are overwritten.\n"
+        "from readymade import scaling\n"
+        "scaling.before_window()  # (first: before anything imported could make a window)\n"
         "from readymade.form import app_path, main_loop, set_user_folder, use_icon\n"
         f"set_user_folder({details(project)['name']!r})  # (first: user_path() may be used as a module's imported)\n"
         f"import {', '.join(names)}  # noqa: F401  (so PyInstaller bundles every form and module)\n"
@@ -224,6 +226,9 @@ def bundled_files(project):
                 if spec.get(prop) and kind.bundles(spec, prop):
                     path = project.folder / spec[prop]
                     add(path) if path.is_file() else missing.append(f"{form}.{spec['name']}.{prop}: {spec[prop]}")
+                    twice = pictures.sharper(path)  # (its @2x picture, for high-DPI screens)
+                    if twice is not None:
+                        add(twice)
     icon = project.setting("icon")
     if icon:  # for the windows' icon (the program file's own is built in)
         path = project.folder / icon

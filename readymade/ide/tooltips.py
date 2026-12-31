@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from readymade.scaling import px
+
 DELAY = 600  # milliseconds the mouse rests on a widget before its tip shows
 
 
@@ -41,7 +43,7 @@ def dynamic(widget, text_at):
         hide()
         if text:
             x, y = e.x_root, e.y_root
-            _Tip.job = (widget, widget.after(DELAY, lambda: _show(widget, text, x, y + 20)))
+            _Tip.job = (widget, widget.after(DELAY, lambda: _show(widget, text, x, y + px(20))))
 
     def gone(_):
         showing["text"] = ""
@@ -67,11 +69,11 @@ def _show(widget, text, x=None, y=None):
     chrome = options.theme().chrome
     window = _Tip.window = tk.Toplevel(widget)
     window.wm_overrideredirect(True)  # no title bar or border from the window manager
-    tk.Label(window, text=text, justify="left", wraplength=360, padx=4, pady=2, relief="solid", bd=1,
+    tk.Label(window, text=text, justify="left", wraplength=px(360), padx=px(4), pady=px(2), relief="solid", bd=px(1),
              background=chrome.window if chrome else "#ffffe1",
              foreground=chrome.text if chrome else "#000000").pack()
     if x is None:
-        x, y = widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height() + 4
+        x, y = widget.winfo_rootx(), widget.winfo_rooty() + widget.winfo_height() + px(4)
     window.wm_geometry(f"+{x}+{y}")
 
 

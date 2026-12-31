@@ -5,8 +5,20 @@ first. Each version's section here is also its notes on GitHub.
 
 ## 0.4.0 (unreleased)
 
+- **Sharp on high-DPI screens.** On Windows at 125%, 150% and up (and on Linux with Tk 9), the IDE
+  and your programs are drawn at the screen's own resolution, not stretched and blurry. Forms keep
+  their size and look: positions and sizes in `.form` files and in code are in units of 1/96 inch,
+  whatever the screen, so forms you have need no change. Code that uses Tk directly
+  (`self.Button1.widget`) works in the screen's pixels. A picture can have a sharper version beside
+  it, `logo@2x.png` for `logo.png`. To turn it off, set the environment variable `READYMADE_SCALE`
+  to 1.
 - The form designer scrolls when a form is bigger than the space for it: with its scrollbars, or
   the mouse wheel (Shift for sideways).
+- With Tk 9 (which newer Pythons come with), the Properties panel is no longer empty, and forms
+  with a Calendar load. Keys typed with Shift have the same names in `keydown` as in `keyup`, and
+  typing a `.` in code offers completions.
+- Choosing a picture from outside the project also brings its high-resolution one (`logo@2x.png`
+  beside `logo.png`).
 
 ## 0.3.0 (2026-12-30)
 

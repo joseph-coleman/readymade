@@ -24,7 +24,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from readymade import events, formatting, menus
+from readymade import events, formatting, menus, scaling
 from readymade.formfile import FormFileError
 from readymade.ide import PACKAGE_ROOT, appicon, assist, helptext, menubar, options
 from readymade.ide.debugcontrol import DebugControl
@@ -72,9 +72,10 @@ class App:
 
     def _build_ui(self):
         root = self.root
-        root.geometry("1180x740")
+        px = scaling.px
+        root.geometry(f"{min(px(1180), root.winfo_screenwidth())}x{min(px(740), root.winfo_screenheight() - px(60))}")
         if "clam" in ttk.Style(root).theme_names():
-            ttk.Style(root).theme_use("clam")
+            options.use_clam(root)
         self.light_theme = ttk.Style(root).theme_use()  # the Light option's look; Dark is its own theme (options.py)
         menubar.build(self)  # the menus and their shortcuts (menubar.py)
 
@@ -767,7 +768,9 @@ def main(argv=None):
     )
     args = parser.parse_args(argv)
     appicon.before_window()
+    scaling.before_window()
     root = tk.Tk(className="Readymade")  # (the name a Linux desktop groups its windows by)
+    scaling.after_window(root)
     appicon.show(root)
     App(root, args.project)
     root.mainloop()

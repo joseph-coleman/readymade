@@ -6,7 +6,7 @@ from __future__ import annotations
 import sys
 import tkinter as tk
 
-from readymade import appearance, layout, menus, pictures
+from readymade import appearance, layout, menus, pictures, scaling
 
 
 ORIENTATIONS = ("horizontal", "vertical")
@@ -479,7 +479,7 @@ class Picture:
         photo = None
         if self._picture:
             try:
-                photo, _ = pictures.load(self.folder / self._picture, master=self.widget)
+                photo, _ = pictures.load(self.folder / self._picture, master=self.widget, zoom=scaling.factor)
             except (OSError, tk.TclError) as e:
                 if not self.design:
                     print(f"{self.name}: can't show the picture {self._picture!r} ({e})", file=sys.stderr)

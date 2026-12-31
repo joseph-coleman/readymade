@@ -19,6 +19,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from readymade.ide.tooltips import tip
+from readymade.scaling import px
 
 
 class Dialog(tk.Toplevel):
@@ -28,7 +29,7 @@ class Dialog(tk.Toplevel):
         self.title(title)
         self.transient(app.root)
         self.resizable(resizable, resizable)
-        self.padding = padding
+        self.padding = padding = px(padding)
         self.body = ttk.Frame(self, padding=padding)
         self.body.pack(fill=tk.BOTH, expand=True)
 
@@ -46,7 +47,7 @@ class Dialog(tk.Toplevel):
                 self.app.show_topic(help())
                 return "break"
 
-            ttk.Button(buttons, text="Help", command=show_help).pack(side=tk.LEFT, padx=(0, 12))
+            ttk.Button(buttons, text="Help", command=show_help).pack(side=tk.LEFT, padx=px(0, 12))
             self.bind("<F1>", show_help)
         made = {}
         if ok is not None:
@@ -55,7 +56,7 @@ class Dialog(tk.Toplevel):
             if enter:
                 self.bind("<Return>", lambda e: self.ok())
         made[cancel] = ttk.Button(buttons, text=cancel, command=self.cancel)
-        made[cancel].pack(side=tk.LEFT, padx=(4, 0))
+        made[cancel].pack(side=tk.LEFT, padx=px(4, 0))
         self.bind("<Escape>", lambda e: self.cancel())
         for label, said in (tips or {}).items():
             tip(made[label], said)
@@ -84,7 +85,7 @@ class AskString(Dialog):
     def __init__(self, app, title, prompt, initial=""):
         super().__init__(app, title)
         self.answer = None
-        ttk.Label(self.body, text=prompt).pack(anchor="w", pady=(0, 4))
+        ttk.Label(self.body, text=prompt).pack(anchor="w", pady=px(0, 4))
         self.entry = ttk.Entry(self.body, width=40)
         self.entry.pack(fill=tk.X)
         self.entry.insert(0, initial)

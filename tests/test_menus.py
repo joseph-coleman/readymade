@@ -291,6 +291,10 @@ def test_bind_shortcut():
             root.update()
             assert fired == ["save"]
             pytest.skip("Tk can't make a Mac's Option-key characters (Ï, ß) on a Windows keyboard")
+        if root.tk.call("tk", "windowingsystem") == "x11" and tk.TkVersion >= 8.7:
+            root.update()
+            assert fired == ["save"]
+            pytest.skip("On Linux, Tk 9's Option is Alt, not the Mac's own")
         entry.event_generate("<KeyPress>", keysym="Idiaeresis", keycode=(3 << 24) | 0xCF, state=0x11)
         entry.event_generate("<KeyPress>", keysym="ssharp", keycode=(1 << 24) | 0xDF, state=0x11)  # another key
         entry.event_generate("<KeyPress>", keysym="Idiaeresis", keycode=(3 << 24) | 0xCF, state=0x19)  # with ⌘ too

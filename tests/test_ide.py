@@ -47,11 +47,11 @@ def test_new_project_opens_its_first_form(app):
 def test_the_toolbox_is_a_grid_of_icons(app):
     from readymade.controls import REGISTRY
     from readymade.ide import options
-    from readymade.ide.panels import ICONS
+    from readymade.ide.panels import ICON_SIZES, ICONS
 
-    for theme in ("light", "dark"):  # every control has its own icon, in both sizes
+    for theme in ("light", "dark"):  # every control has its own icon, in every size
         for tool in ("Pointer", *REGISTRY):
-            for size in (20, 40):
+            for size in ICON_SIZES:
                 assert (ICONS / theme / f"{tool}-{size}.png").exists(), (theme, tool, size)
     toolbox = app.toolbox
     assert list(toolbox.buttons) == ["", *REGISTRY]
@@ -1670,7 +1670,8 @@ def test_a_form_bigger_than_the_designer_scrolls(app):
     assert (across.get()[0], down.get()[0]) == (0, 0)
     surface.canvas.event_generate("<ButtonPress-1>", x=600, y=600)  # (a click before: it mustn't leave the wheel stuck)
     surface.canvas.event_generate("<ButtonRelease-1>", x=600, y=600)
-    wheel = ("<Button-5>", {}) if app.root.tk.call("tk", "windowingsystem") == "x11" else ("<MouseWheel>", {"delta": -120})
+    old_x11 = app.root.tk.call("tk", "windowingsystem") == "x11" and tk.TkVersion < 8.7  # (Tk 9's is as elsewhere)
+    wheel = ("<Button-5>", {}) if old_x11 else ("<MouseWheel>", {"delta": -120})
     surface.controls["ListBox1"].design_widgets()[0].event_generate(wheel[0], **wheel[1])
     app.root.update()
     assert surface.window.winfo_y() < 16 and surface.window.winfo_x() == 16  # (the wheel, over a control)

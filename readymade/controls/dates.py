@@ -16,7 +16,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance, keys
+from readymade import appearance, keys, scaling
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
 
@@ -331,14 +331,15 @@ class MonthGrid:
 
     def size(self):
         """Its natural size: a day as wide as "28" and some, as tall as a line and some."""
-        cell_w, cell_h = max(28, self.font.measure("28") + 14), self.font.metrics("linespace") + 8
+        cell_w, cell_h = (max(scaling.px(28), self.font.measure("28") + scaling.px(14)),
+                          self.font.metrics("linespace") + scaling.px(8))
         return 7 * cell_w + 2, self._head() + self._names() + 6 * cell_h + 2
 
     def _head(self):
-        return self.bold.metrics("linespace") + 10
+        return self.bold.metrics("linespace") + scaling.px(10)
 
     def _names(self):
-        return self.font.metrics("linespace") + 6
+        return self.font.metrics("linespace") + scaling.px(6)
 
     def _calendar(self):
         return calendar.Calendar(6 if self.firstday == "sunday" else 0)
@@ -357,7 +358,7 @@ class MonthGrid:
         canvas = self.canvas
         width, height = canvas.winfo_width(), canvas.winfo_height()
         if width <= 1:
-            width, height = int(canvas.cget("width")), int(canvas.cget("height"))
+            width, height = (round(canvas.winfo_fpixels(canvas.cget(side))) for side in ("width", "height"))  # (Tk 9's usual: "10c")
         top = self._head() + self._names()
         return width, height, top, width / 7, max(1, (height - top) / 6)
 
@@ -418,7 +419,8 @@ class MonthGrid:
                     canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=self.accent, width=0)
                     color = self.accent_text
                 elif day == today:
-                    canvas.create_oval(x - radius, y - radius, x + radius, y + radius, outline=self.accent, width=1)
+                    canvas.create_oval(x - radius, y - radius, x + radius, y + radius, outline=self.accent,
+                                       width=scaling.line(1))
                 canvas.create_text(x, y, text=str(day.day), font=self.font, fill=color)
 
     def _picks(self):
@@ -444,16 +446,17 @@ class MonthGrid:
             chosen = None
         else:
             chosen = (self.value.year, self.value.month) if self.view == "months" else self.value.year
+        gap = scaling.px(3)
         for index, (label, key, choosable, inside) in enumerate(self._picks()):
             row, column = divmod(index, 4)
-            x0, y0 = column * cell_w + 3, head + row * cell_h + 3
-            x1, y1 = x0 + cell_w - 6, y0 + cell_h - 6
+            x0, y0 = column * cell_w + gap, head + row * cell_h + gap
+            x1, y1 = x0 + cell_w - 2 * gap, y0 + cell_h - 2 * gap
             color = (gray if inside else _DIM) if choosable else _OUT
             if key == chosen:
                 canvas.create_rectangle(x0, y0, x1, y1, fill=self.accent, width=0)
                 color = self.accent_text
             if key == current:
-                canvas.create_rectangle(x0, y0, x1, y1, outline=self.accent, width=1)
+                canvas.create_rectangle(x0, y0, x1, y1, outline=self.accent, width=scaling.line(1))
             canvas.create_text((x0 + x1) / 2, (y0 + y1) / 2, text=label, font=self.font, fill=color)
 
     def _reachable(self, first, months):
@@ -748,7 +751,7 @@ class DropTimes(Dropped):
             box.activate(nearest)
             box.see(nearest)
         widest = max((shown_font.measure(box.get(i)) for i in range(box.size())), default=40)
-        width = widest + 16 + bar.winfo_reqwidth()
+        width = widest + scaling.px(16) + bar.winfo_reqwidth()
         frame.update_idletasks()
         height = frame.winfo_reqheight()  # (as tall as its rows, whatever the font)
         self._show(frame, box, width, height, below or field)

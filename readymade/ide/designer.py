@@ -5,6 +5,9 @@ in design mode, so what you see while designing is what you get when running.
 A control drawn inside a Frame belongs to that Frame, and its position is
 relative to it.
 
+The design, and so the grid and what's snapped to it, is in units (see readymade.scaling);
+where the mouse is, and everything placed on the canvas here, is in the screen's pixels.
+
 The form editor owns the selection (app.selection, the reference control last).
 Ctrl+click adds or removes a control; dragging a box on the form selects the
 controls it touches. Selected controls always share a container.
@@ -15,7 +18,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from readymade import menus
+from readymade import menus, scaling
 from readymade.controls import (GRID_CELL, create, grid_of, inner_for, page_at, repaint_inside, show_as_default,
                                 show_page, shown_page)
 from readymade.form import FORM
@@ -25,7 +28,7 @@ GRID = 8
 HANDLE = 6
 SURROUND = "#808080"
 MARGIN = 16  # of the workspace, around the form
-WHEEL = 48  # pixels a notch of the mouse wheel scrolls
+WHEEL = 48  # how far a notch of the mouse wheel scrolls
 _CONTROL_KEY = menus.primary_mask()  # Ctrl (⌘ on a Mac) in a Tk event's state, for Ctrl+click
 
 # Selection handles: (x fraction, y fraction) of the control -> cursor.
@@ -64,20 +67,21 @@ class DesignSurface(tk.Frame):
         self.tab_order_next = None  # in Format > Tab Order: the number the next click gives
         self._badges = []
 
-        self.window = tk.Frame(self, relief=tk.RAISED, bd=2)
+        self.window = tk.Frame(self, relief=tk.RAISED, bd=scaling.px(2))
+        self._margin, self._handle = scaling.px(MARGIN), scaling.px(HANDLE)  # (in pixels)
         # A form bigger than the workspace scrolls: the window is placed further up or left.
         self._offset = [0, 0]  # how far it's scrolled, across and down
         self._resizing_form = False
         self.bars = [ttk.Scrollbar(self, orient=way, command=lambda *args, i=i: self._bar_moved(i, *args))
                      for i, way in enumerate((tk.HORIZONTAL, tk.VERTICAL))]
         self.corner = ttk.Frame(self)  # where the two bars meet, over the form
-        self.window.place(x=MARGIN, y=MARGIN)
+        self.window.place(x=self._margin, y=self._margin)
         for widget in (self, self.window):
             widget.bind("<Configure>", lambda e: self._fit_scrolling(), add="+")
         self._wheel_tag = f"DesignWheel{id(self)}"
-        for sequence in ("<MouseWheel>", *(("<Button-4>", "<Button-5>") if self._windowingsystem == "x11" else ())):
+        for sequence in ("<MouseWheel>", *(("<Button-4>", "<Button-5>") if self._windowingsystem == "x11" and tk.TkVersion < 8.7 else ())):
             self.bind_class(self._wheel_tag, sequence, self._wheel)
-        self.title = tk.Label(self.window, anchor="w", bg="#000080", fg="white", padx=4)
+        self.title = tk.Label(self.window, anchor="w", bg="#000080", fg="white", padx=scaling.px(4))
         self.title.pack(fill=tk.X)
         # The form's menu bar, shown when it has one. Clicking an item opens its click handler, as in VB.
         self.menubar = tk.Frame(self.window)
@@ -99,7 +103,7 @@ class DesignSurface(tk.Frame):
             for key in ("Left", "Right"):
                 self.canvas.bind(f"<Alt-{key}>", lambda e: None)
 
-        self.form_handle = tk.Frame(self, bg="black", width=HANDLE, height=HANDLE, cursor="bottom_right_corner")
+        self.form_handle = tk.Frame(self, bg="black", width=self._handle, height=self._handle, cursor="bottom_right_corner")
         self.form_handle.place(in_=self.window, relx=1.0, rely=1.0)
         self.form_handle.bind("<ButtonPress-1>", self._form_handle_press)
         self.form_handle.bind("<B1-Motion>", self._form_handle_motion)
@@ -107,7 +111,7 @@ class DesignSurface(tk.Frame):
 
         self.handles = {}
         for spot, cursor in _HANDLES.items():
-            handle = tk.Frame(self.canvas, bg="black", width=HANDLE, height=HANDLE, cursor=cursor)
+            handle = tk.Frame(self.canvas, bg="black", width=self._handle, height=self._handle, cursor=cursor)
             handle.bind("<ButtonPress-1>", lambda e, s=spot: self._start_drag(e, s))
             handle.bind("<B1-Motion>", self._motion)
             handle.bind("<ButtonRelease-1>", self._release)
@@ -121,7 +125,7 @@ class DesignSurface(tk.Frame):
     def _view(self):
         """(the size of what there is to see, the room to see it in, whether each bar shows),
         each across and down."""
-        whole = [self.window.winfo_reqwidth() + 2 * MARGIN, self.window.winfo_reqheight() + 2 * MARGIN]
+        whole = [self.window.winfo_reqwidth() + 2 * self._margin, self.window.winfo_reqheight() + 2 * self._margin]
         room = [self.winfo_width(), self.winfo_height()]
         shown = [whole[0] > room[0], whole[1] > room[1]]
         thick = [self.bars[0].winfo_reqheight(), self.bars[1].winfo_reqwidth()]
@@ -153,7 +157,7 @@ class DesignSurface(tk.Frame):
             self.corner.lift()
         else:
             self.corner.place_forget()
-        self.window.place(x=MARGIN - self._offset[0], y=MARGIN - self._offset[1])
+        self.window.place(x=self._margin - self._offset[0], y=self._margin - self._offset[1])
 
     def scroll(self, across=0, down=0):
         """Scroll by so many pixels. True if there was anywhere to go."""
@@ -168,7 +172,7 @@ class DesignSurface(tk.Frame):
         if action == "moveto":
             step = float(amount) * whole[i] - self._offset[i]
         else:
-            step = int(amount) * (room[i] * 0.9 if unit == "pages" else WHEEL)
+            step = int(amount) * (room[i] * 0.9 if unit == "pages" else scaling.px(WHEEL))
         self.scroll(*((step, 0) if i == 0 else (0, step)))
 
     def _wheels(self, widget):
@@ -181,10 +185,10 @@ class DesignSurface(tk.Frame):
     def _wheel(self, e):
         if e.num in (4, 5):
             notches = -1 if e.num == 4 else 1
-        else:  # (a notch is 120, but on a Mac 1 or so)
-            notches = -e.delta if self._windowingsystem == "aqua" else -e.delta / 120
+        else:  # (a notch is 120, but on a Mac, before Tk 9, 1 or so)
+            notches = -e.delta if self._windowingsystem == "aqua" and tk.TkVersion < 8.7 else -e.delta / 120
         if not self._drag and not self._grid_drag and not self._band and not self._lasso and not self._resizing_form:
-            self.scroll(**{"across" if e.state & 0x1 else "down": notches * WHEEL})  # (Shift: sideways)
+            self.scroll(**{"across" if e.state & 0x1 else "down": notches * scaling.px(WHEEL)})  # (Shift: sideways)
         return "break"
 
     def see(self, name):
@@ -198,8 +202,8 @@ class DesignSurface(tk.Frame):
         room, steps = self._view()[1], []
         for start, size, view in ((control.widget.winfo_rootx() - self.winfo_rootx(), control.widget.winfo_width(), room[0]),
                                   (control.widget.winfo_rooty() - self.winfo_rooty(), control.widget.winfo_height(), room[1])):
-            past = start + size + MARGIN - view
-            steps.append(start - MARGIN if start < 0 or size + 2 * MARGIN > view and past > 0 else max(past, 0))
+            past = start + size + self._margin - view
+            steps.append(start - self._margin if start < 0 or size + 2 * self._margin > view and past > 0 else max(past, 0))
         self.scroll(*steps)
 
     # ----- building from the design -----
@@ -226,7 +230,7 @@ class DesignSurface(tk.Frame):
     def refresh_form(self):
         design = self.app.design
         self.title.configure(text=design.text)
-        self.canvas.configure(width=design.width, height=design.height,
+        self.canvas.configure(width=scaling.px(design.width), height=scaling.px(design.height),
                               background=design.backcolor or self.window.cget("background"))
         repaint_inside(self.canvas)  # controls showing the form's color
         for control in self.controls.values():
@@ -248,7 +252,7 @@ class DesignSurface(tk.Frame):
         self.menubar.pack(fill=tk.X, before=self.canvas)
         for item in items:
             label, underline = menus.parse_text(item.get("text", ""))
-            button = tk.Menubutton(self.menubar, text=label, underline=underline, padx=6, takefocus=0)
+            button = tk.Menubutton(self.menubar, text=label, underline=underline, padx=scaling.px(6), takefocus=0)
             button.pack(side=tk.LEFT)
             if item.get("items"):
                 dropdown = tk.Menu(button, tearoff=False)
@@ -346,22 +350,26 @@ class DesignSurface(tk.Frame):
                 show_page(container, spec.get("page", 0))
         self.canvas.update_idletasks()
         if len(selection) == 1:
-            x, y = self._on_canvas(selection[0])
-            for (fx, fy), handle in self.handles.items():
-                handle.place(x=int(x + fx * selection[0].width - HANDLE / 2), y=int(y + fy * selection[0].height - HANDLE / 2))
+            for spot, handle in self.handles.items():
+                self._place_at(handle, selection[0], spot)
             self._lift_handles()
             return
         for control in selection:
-            x, y = self._on_canvas(control)
             reference = control is selection[-1]
-            for fx, fy in ((0, 0), (1, 0), (0, 1), (1, 1)):
-                marker = tk.Frame(self.canvas, width=HANDLE, height=HANDLE, bg="black" if reference else "white",
+            for spot in ((0, 0), (1, 0), (0, 1), (1, 1)):
+                marker = tk.Frame(self.canvas, width=self._handle, height=self._handle, bg="black" if reference else "white",
                                   highlightthickness=1, highlightbackground="black")
-                marker.place(x=int(x + fx * control.width - HANDLE / 2), y=int(y + fy * control.height - HANDLE / 2))
+                self._place_at(marker, control, spot)
                 marker.bind("<ButtonPress-1>", lambda e, c=control: self._control_press(e, c))
                 marker.bind("<B1-Motion>", self._motion)
                 marker.bind("<ButtonRelease-1>", self._release)
                 self._markers.append(marker)
+
+    def _place_at(self, handle, control, spot):
+        """Put a handle or marker on a control's edge: spot is how far across and down, 0 to 1."""
+        x, y = self._on_canvas(control)
+        width, height = scaling.bare(control._rect())
+        handle.place(x=int(x + spot[0] * width - self._handle / 2), y=int(y + spot[1] * height - self._handle / 2))
 
     def _on_canvas(self, control):
         """Where a control is on the canvas, measured on screen, since a control inside a
@@ -375,9 +383,11 @@ class DesignSurface(tk.Frame):
 
     def _draw_grid(self, width, height):
         self.canvas.delete("grid")
+        dot = scaling.line(1)
         for x in range(GRID, width, GRID):
             for y in range(GRID, height, GRID):
-                self.canvas.create_line(x, y, x + 1, y, fill="#606060", tags="grid")
+                left, top = scaling.px(x), scaling.px(y)
+                self.canvas.create_line(left, top, left + dot, top, fill="#606060", width=dot, tags="grid")
 
     # ----- mouse handling -----
 
@@ -407,7 +417,7 @@ class DesignSurface(tk.Frame):
             x, y = self._on_canvas(control)
             done = spec["tabindex"] < self.tab_order_next
             badge = tk.Label(self.canvas, text=str(spec["tabindex"]), bg="#208020" if done else "#000080", fg="white",
-                             padx=3, pady=0, cursor="hand2")
+                             padx=scaling.px(3), pady=0, cursor="hand2")
             badge.place(x=x, y=y)
             badge.bind("<ButtonPress-1>", lambda e, c=control: self._tab_order_click(c))
             tooltips.tip(badge, f"{control.name}: number {spec['tabindex']} in the Tab order"
@@ -492,7 +502,7 @@ class DesignSurface(tk.Frame):
         for line in self.band:
             line.place_forget()
         left, top, right, bottom = min(x0, e.x_root), min(y0, e.y_root), max(x0, e.x_root), max(y0, e.y_root)
-        if right - left < 3 and bottom - top < 3:
+        if max(right - left, bottom - top) < scaling.px(3):
             if toggle:
                 self.app.toggle_selected(toggle)  # just a Ctrl+click on a Frame
             elif not adding:
@@ -545,7 +555,7 @@ class DesignSurface(tk.Frame):
 
     def _local(self, container, e):
         ox, oy = self._origin(container)
-        return snap(e.x_root - ox), snap(e.y_root - oy)
+        return snap(scaling.units(e.x_root - ox)), snap(scaling.units(e.y_root - oy))
 
     def _start_band(self, e):
         container = self._container_at(e.x_root, e.y_root)
@@ -556,13 +566,15 @@ class DesignSurface(tk.Frame):
 
     def _draw_band(self, container, x0, y0, x1, y1):
         ox, oy = self._origin(container)
-        left = min(x0, x1) + ox - self.canvas.winfo_rootx()
-        top = min(y0, y1) + oy - self.canvas.winfo_rooty()
-        self._draw_rect(left, top, abs(x1 - x0), abs(y1 - y0))
+        left, top, right, bottom = map(scaling.px, (min(x0, x1), min(y0, y1), max(x0, x1), max(y0, y1)))
+        self._draw_rect(left + ox - self.canvas.winfo_rootx(), top + oy - self.canvas.winfo_rooty(),
+                        right - left, bottom - top)
 
     def _draw_rect(self, left, top, w, h):
         """Show a rectangle on the canvas: four thin lines that stay above the controls."""
-        lines = [(left, top, w + 1, 1), (left, top + h, w + 1, 1), (left, top, 1, h + 1), (left + w, top, 1, h + 1)]
+        thin = scaling.line(1)
+        lines = [(left, top, w + thin, thin), (left, top + h, w + thin, thin),
+                 (left, top, thin, h + thin), (left + w, top, thin, h + thin)]
         for line, (x, y, lw, lh) in zip(self.band, lines):
             line.place(x=x, y=y, width=lw, height=lh)
             line.lift()
@@ -610,7 +622,7 @@ class DesignSurface(tk.Frame):
     def _drag_motion(self, e, drag):
         kind, control, x0, y0, originals = drag
         left, top, width, height = originals[control.name]
-        dx, dy = e.x_root - x0, e.y_root - y0
+        dx, dy = scaling.units(e.x_root - x0), scaling.units(e.y_root - y0)
         if kind == "move":
             # Snap the control being dragged; the others keep their places relative to it.
             dx, dy = snap(left + dx) - left, snap(top + dy) - top
@@ -651,7 +663,8 @@ class DesignSurface(tk.Frame):
 
     def _grid_drag_motion(self, e):
         kind, control, grid, _ = self._grid_drag
-        row, column = grid.cell_at(e.x_root - grid.inner.winfo_rootx(), e.y_root - grid.inner.winfo_rooty())
+        row, column = grid.cell_at(scaling.units(e.x_root - grid.inner.winfo_rootx()),
+                                   scaling.units(e.y_root - grid.inner.winfo_rooty()))
         if kind == "move":
             target = (row, column, control.rowspan, control.columnspan)
         else:
@@ -661,7 +674,7 @@ class DesignSurface(tk.Frame):
                       max(1, column - control.column + 1) if fx == 1 else control.columnspan)
         self._grid_drag[3] = target
         try:
-            x, y, width, height = grid.cell_box(*target)
+            x, y, width, height = scaling.box(grid.cell_box(*target))
         except IndexError:  # past the last cell
             return
         self._draw_rect(x + grid.inner.winfo_rootx() - self.canvas.winfo_rootx(),
@@ -697,13 +710,13 @@ class DesignSurface(tk.Frame):
     def _form_handle_motion(self, e):
         x0, y0, width, height = self._form_drag
         self.canvas.configure(
-            width=max(GRID * 8, snap(width + e.x_root - x0)),
-            height=max(GRID * 4, snap(height + e.y_root - y0)),
+            width=scaling.px(max(GRID * 8, snap(width + scaling.units(e.x_root - x0)))),
+            height=scaling.px(max(GRID * 4, snap(height + scaling.units(e.y_root - y0)))),
         )
 
     def _form_handle_release(self, _):
         self._resizing_form = False
-        self.app.set_form_size(int(self.canvas.cget("width")), int(self.canvas.cget("height")))
+        self.app.set_form_size(*(round(scaling.units(int(self.canvas.cget(side)))) for side in ("width", "height")))
         self.update_idletasks()
         self._fit_scrolling()  # (smaller: not left scrolled past its end)
 

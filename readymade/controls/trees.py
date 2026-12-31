@@ -9,7 +9,7 @@ from __future__ import annotations
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance
+from readymade import appearance, scaling
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip, _TtkEnabled
 
@@ -44,7 +44,7 @@ class _TreeLook:
                 usual = tkfont.nametofont("TkDefaultFont", root=self._look_tree()).actual()
                 spec = appearance.tk_font(self._font, usual)  # (a Tk font description: a dict isn't one)
                 font = tkfont.Font(root=self._look_tree(), font=spec)
-                style.configure(name, font=spec, rowheight=font.metrics("linespace") + 4)
+                style.configure(name, font=spec, rowheight=font.metrics("linespace") + scaling.px(4))
                 style.configure(f"{name}.Heading", font=spec)
         self._look_tree()["style"] = name
 
@@ -346,7 +346,7 @@ class ListView(_TtkEnabled, _TreeLook, BackColor, ForeColor, Font, TabStop, Curs
         ids = [f"c{i}" for i in range(len(self._columns))]
         self.widget.configure(columns=ids, displaycolumns=ids)
         for index, header in enumerate(self._columns):
-            self.widget.column(ids[index], width=60, stretch=True, anchor="w")
+            self.widget.column(ids[index], width=scaling.px(60), stretch=True, anchor="w")
             self.widget.heading(ids[index], text=header, anchor="w", command=lambda i=index: self._header_clicked(i))
         self._sorted = None
 

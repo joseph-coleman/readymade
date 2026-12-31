@@ -536,6 +536,8 @@ def test_keydown_and_keyup_once_per_press(make_form):
 
 
 def test_key_names_for_keydown():
+    assert [keys.key_name(k, "linux") for k in ("!", "exclam", "?", ",", "comma", '"', "~", "|")] == [
+        "1", "1", "/", ",", ",", "'", "`", "\\"]  # (Tk 9 names a key by its character, Tk 8 by its name)
     assert [keys.key_name(k, "linux") for k in ("a", "A", "exclam", "KP_7", "space", "Shift_L", "Left", "F5")] == [
         "A", "A", "1", "7", "Space", "Shift", "Left", "F5"]
     assert keys.key_name("Meta_L", "darwin") == "Ctrl"  # Command, as everywhere in readymade

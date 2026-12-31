@@ -120,6 +120,8 @@ The IDE isn't needed to run it: with both files in a folder, `python Form1.py` d
   with its variables in Locals and the Call Stack. Set breakpoints (F9, with conditions,
   hit counts or log messages), step (F10, F11), set the next statement, and watch
   expressions, or break when one changes. `examples/debugging` walks through it all.
+- **Any screen.** Forms are laid out in units of 1/96 inch, so one drawn at 100% looks the same,
+  and sharp, at 150% or 200%.
 - **Plain Python.** A form is two files: a `.form` file (JSON, for the layout) and a
   `.py` file (your code).  One can run the form directly with python without starting
   the IDE by running just the python file, `python path/to/Form.py`.

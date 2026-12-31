@@ -1,7 +1,7 @@
 """Draw the Toolbox's icons: readymade/ide/icons/{light,dark}/{Tool}-{size}.png.
 
 Each icon is drawn on a 16 x 16 grid, at 10 times that size, then shrunk (for smooth edges)
-to 20 pixels, and 40 for high-DPI screens. The light set is for the Light theme's gray
+to 20 pixels, and more for high-DPI screens (up to 60, at 300%). The light set is for the Light theme's gray
 buttons, the dark set for Dark's. Run it after changing a drawing (it needs Pillow; the IDE
 doesn't):
 
@@ -15,7 +15,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 OUT = Path(__file__).resolve().parent.parent / "readymade" / "ide" / "icons"
-SIZES = (20, 40)
+SIZES = (20, 25, 30, 35, 40, 50, 60)
 GRID = 16
 SCALE = 10  # drawing pixels per grid unit
 WIDTH = 1.2  # outline width, in grid units

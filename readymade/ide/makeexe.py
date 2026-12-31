@@ -10,6 +10,7 @@ from readymade import package, pictures
 from readymade.ide import helptext
 from readymade.ide.dialog import Dialog
 from readymade.ide.tooltips import tip
+from readymade.scaling import px
 
 
 _DATABASE_MODES = {
@@ -41,30 +42,30 @@ class MakeExeDialog(Dialog):
         for row, (key, label) in enumerate((("name", "Program name:"), ("version", "Version:"),
                                             ("company", "Company:"), ("description", "Description:"),
                                             ("copyright", "Copyright:"))):
-            ttk.Label(body, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Label(body, text=label).grid(row=row, column=0, sticky="w", pady=px(2))
             entry = ttk.Entry(body, textvariable=self.fields[key], width=40)
-            entry.grid(row=row, column=1, sticky="we", padx=(8, 0), pady=2)
+            entry.grid(row=row, column=1, sticky="we", padx=px(8, 0), pady=px(2))
             first = first or entry
         where = ("A Mac's Get Info shows the version and copyright; the company and description\n"
                  "are for Windows, which shows them all in the program's Properties."
                  if sys.platform == "darwin" else "Windows shows these in the program's Properties.")
-        ttk.Label(body, text=where, style="Note.TLabel").grid(row=5, column=1, sticky="w", padx=(8, 0))
+        ttk.Label(body, text=where, style="Note.TLabel").grid(row=5, column=1, sticky="w", padx=px(8, 0))
         self.icon = app.project.setting("icon") or None  # as chosen here (saved with Make)
-        ttk.Label(body, text="Icon:").grid(row=6, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(body, text="Icon:").grid(row=6, column=0, sticky="w", pady=px(8, 0))
         icon = ttk.Frame(body)
-        icon.grid(row=6, column=1, sticky="we", padx=(8, 0), pady=(8, 0))
+        icon.grid(row=6, column=1, sticky="we", padx=px(8, 0), pady=px(8, 0))
         self.preview = ttk.Label(icon)
         self.preview.pack(side=tk.LEFT)
         self.icon_said = ttk.Label(icon, width=24)
-        self.icon_said.pack(side=tk.LEFT, padx=8, fill=tk.X, expand=True)
+        self.icon_said.pack(side=tk.LEFT, padx=px(8), fill=tk.X, expand=True)
         choose = ttk.Button(icon, text="Choose...", command=self.choose_icon)
         choose.pack(side=tk.LEFT)
         tip(choose, "A picture for the program's file and its windows: a square .png, 256 pixels or more, is best")
         self.remove = ttk.Button(icon, text="Remove", command=lambda: self.show_icon(None))
-        self.remove.pack(side=tk.LEFT, padx=(4, 0))
+        self.remove.pack(side=tk.LEFT, padx=px(4, 0))
         self.show_icon(self.icon)
-        kind = ttk.LabelFrame(body, text="Make it as", padding=8)
-        kind.grid(row=7, column=0, columnspan=2, sticky="we", pady=(10, 0))
+        kind = ttk.LabelFrame(body, text="Make it as", padding=px(8))
+        kind.grid(row=7, column=0, columnspan=2, sticky="we", pady=px(10, 0))
         if sys.platform == "darwin":
             ttk.Label(kind, text="An .app (on a Mac, a program is always one).").pack(anchor="w")
         else:
@@ -79,16 +80,16 @@ class MakeExeDialog(Dialog):
         notices = ttk.Checkbutton(body, text="Put LICENSES.txt beside it: the notices of Python, readymade and the\n"
                                              "libraries it carries, which their licenses ask to come along",
                                   variable=self.notices)
-        notices.grid(row=8, column=0, columnspan=2, sticky="w", pady=(10, 0))
+        notices.grid(row=8, column=0, columnspan=2, sticky="w", pady=px(10, 0))
         tip(notices, "Their licenses (MIT, BSD, the PSF's) ask for their notices to come along when you give the "
                      "program to others: this gathers them in one file")
         said = databases_note(package.databases(app.project))
         if said:
-            self.databases = ttk.LabelFrame(body, text="Databases", padding=8)
-            self.databases.grid(row=9, column=0, columnspan=2, sticky="we", pady=(10, 0))
-            ttk.Label(self.databases, text=said, wraplength=430, justify="left").pack(anchor="w")
-        self.note = ttk.Label(body, style="Note.TLabel", wraplength=440)
-        self.note.grid(row=10, column=0, columnspan=2, sticky="w", pady=(8, 0))
+            self.databases = ttk.LabelFrame(body, text="Databases", padding=px(8))
+            self.databases.grid(row=9, column=0, columnspan=2, sticky="we", pady=px(10, 0))
+            ttk.Label(self.databases, text=said, wraplength=px(430), justify="left").pack(anchor="w")
+        self.note = ttk.Label(body, style="Note.TLabel", wraplength=px(440))
+        self.note.grid(row=10, column=0, columnspan=2, sticky="w", pady=px(8, 0))
         self.add_buttons(ok="Make", help=lambda: helptext.dialog("make exe"))
         first.focus_set()
 

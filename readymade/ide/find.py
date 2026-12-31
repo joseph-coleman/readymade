@@ -12,6 +12,7 @@ from tkinter import ttk
 
 from readymade.ide import options
 from readymade.ide.tooltips import tip
+from readymade.scaling import px
 
 MONO = options.CODE_FONT
 
@@ -37,7 +38,7 @@ def _option_boxes(parent, case, word, regex, command=None):
     boxes = []
     for (text, said), variable in zip(OPTIONS, (case, word, regex)):
         box = ttk.Checkbutton(parent, text=text, variable=variable, **({"command": command} if command else {}))
-        box.pack(side=tk.LEFT, padx=(6, 0))
+        box.pack(side=tk.LEFT, padx=px(6, 0))
         tip(box, said)
         boxes.append(box)
     return boxes
@@ -52,7 +53,7 @@ class FindBar(ttk.Frame):
     """Above the code: find (and with replace=True, replace) in it."""
 
     def __init__(self, code):
-        super().__init__(code, padding=(4, 2))
+        super().__init__(code, padding=px(4, 2))
         self.code = code
         self.text = code.text
         self.find = tk.StringVar(self)
@@ -70,11 +71,11 @@ class FindBar(ttk.Frame):
         for text, step, said in (("\u2193", 1, "The next match (Enter, or F3)"),  # ↓ ↑
                                  ("\u2191", -1, "The match before (Shift+Enter, or Shift+F3)")):
             button = ttk.Button(top, text=text, width=2, style="Dots.TButton", command=lambda s=step: self.step(s))
-            button.pack(side=tk.LEFT, padx=(4, 0))
+            button.pack(side=tk.LEFT, padx=px(4, 0))
             tip(button, said)
         self.option_boxes = _option_boxes(top, self.case, self.word, self.regex, self.search)
         self.count = ttk.Label(top, style="Note.TLabel")
-        self.count.pack(side=tk.LEFT, padx=(8, 0))
+        self.count.pack(side=tk.LEFT, padx=px(8, 0))
         close = ttk.Button(top, text="\u00d7", width=2, style="Dots.TButton", command=self.close)
         close.pack(side=tk.RIGHT)
         tip(close, "Close the find bar (Esc)")
@@ -85,7 +86,7 @@ class FindBar(ttk.Frame):
                                      "Replace the match that's chosen, then go to the next (Enter, in this box)"),
                                     ("Replace All", self.replace_all, "Replace every match (one undo step)")):
             button = ttk.Button(self.replace_row, text=text, command=command)
-            button.pack(side=tk.LEFT, padx=(4, 0))
+            button.pack(side=tk.LEFT, padx=px(4, 0))
             tip(button, said)
         tip(self.find_entry, "What to look for (F1: help on finding)")
         tip(self.replace_entry, "What to put in its place (with .* on, \\1 is what the first ( ) found)")
@@ -106,7 +107,7 @@ class FindBar(ttk.Frame):
             if chosen and "\n" not in chosen:
                 self.find.set(chosen)
         if replace:
-            self.replace_row.pack(fill=tk.X, pady=(2, 0))
+            self.replace_row.pack(fill=tk.X, pady=px(2, 0))
         else:
             self.replace_row.pack_forget()
         self.code.show_above_code(self)
@@ -262,7 +263,7 @@ class FindInFilesPanel(ttk.Frame):
     open ones as they are in their tabs. Click one to go to it: on_open(path, line, column, length)."""
 
     def __init__(self, master, search_files, on_open):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._search_files = search_files  # () -> [(path, text)]
         self._on_open = on_open
         self.find = tk.StringVar(self)
@@ -274,21 +275,21 @@ class FindInFilesPanel(ttk.Frame):
         self.entry = ttk.Entry(top, textvariable=self.find, width=36, font=MONO)
         self.entry.pack(side=tk.LEFT)
         self.entry.bind("<Return>", lambda e: self.search() or "break")
-        ttk.Button(top, text="Find", command=self.search).pack(side=tk.LEFT, padx=(4, 0))
+        ttk.Button(top, text="Find", command=self.search).pack(side=tk.LEFT, padx=px(4, 0))
         self.option_boxes = _option_boxes(top, self.case, self.word, self.regex)
         tip(self.entry, "What to look for in the project's files: Enter finds (F1: help on finding)")
         self.status = ttk.Label(top, style="Note.TLabel")
-        self.status.pack(side=tk.LEFT, padx=(8, 0))
+        self.status.pack(side=tk.LEFT, padx=px(8, 0))
         body = ttk.Frame(self)
-        body.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
+        body.pack(fill=tk.BOTH, expand=True, pady=px(2, 0))
         self.tree = ttk.Treeview(body, columns=("line", "text"), show="tree headings", height=6, selectmode="browse",
                                  style="Problems.Treeview")
         self.tree.heading("#0", text="File", anchor="w")
         self.tree.heading("line", text="Line", anchor="w")
         self.tree.heading("text", text="Found", anchor="w")
-        self.tree.column("#0", width=180, stretch=False)
-        self.tree.column("line", width=60, stretch=False, anchor="w")
-        self.tree.column("text", width=600, stretch=True, anchor="w")
+        self.tree.column("#0", width=px(180), stretch=False)
+        self.tree.column("line", width=px(60), stretch=False, anchor="w")
+        self.tree.column("text", width=px(600), stretch=True, anchor="w")
         scroll = ttk.Scrollbar(body, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)

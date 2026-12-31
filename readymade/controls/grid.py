@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
-from readymade import layout
+from readymade import layout, scaling
 from readymade.controls.base import _MOUSE_EVENTS, Control, _controls, register, repaint_inside
 from readymade.controls.traits import Anchored, BackColor, Cursor, Tooltip
 
@@ -78,7 +78,7 @@ class Grid(BackColor, Cursor, Tooltip, Anchored, Control):
     @border.setter
     def border(self, value):
         self._border = bool(value)
-        self.widget.configure(bd=int(self._border), relief="solid" if self._border else "flat")
+        self.widget.configure(bd=scaling.line(int(self._border)), relief="solid" if self._border else "flat")
         self.arrange()
 
     def _place(self):
@@ -122,7 +122,7 @@ class Grid(BackColor, Cursor, Tooltip, Anchored, Control):
         for lines, across in ((self.column_lines, True), (self.row_lines, False)):
             for start, size in zip(lines.starts, lines.sizes):
                 for edge in (start, start + size):
-                    points = (edge, 0, edge, height) if across else (0, edge, width, edge)
+                    points = map(scaling.px, (edge, 0, edge, height) if across else (0, edge, width, edge))
                     self.inner.create_line(*points, fill="#9a9a9a", dash=(2, 3), tags="cells")
 
     def cell_at(self, x, y):

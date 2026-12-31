@@ -18,6 +18,7 @@ from readymade import codegen, keys, menus
 from readymade.appearance import CHECK_MARK, FANCY_GLYPHS
 from readymade.ide import highlight, options, tooltips
 from readymade.ide.panels import MONO
+from readymade.scaling import px
 
 INDENT = codegen.INDENT  # the spaces Tab inserts (Tools > Options: indent width); never a tab character
 
@@ -89,7 +90,7 @@ class CompletionList:
             self.listbox = tk.Listbox(self.window, font=MONO, activestyle="none", exportselection=False,
                                       height=8, width=44, bg=theme.background, fg=theme.foreground,
                                       selectbackground=theme.selection, selectforeground=theme.foreground,
-                                      highlightthickness=1)
+                                      highlightthickness=px(1))
             self.listbox.pack(fill=tk.BOTH, expand=True)
             self.listbox.bind("<Double-Button-1>", lambda e: self.accept())
             self.listbox.bind("<<ListboxSelect>>", lambda e: self._chose())  # (by a click)
@@ -173,13 +174,13 @@ class CompletionList:
             self.panel = tk.Toplevel(self.code)
             self.panel.withdraw()
             self.panel.overrideredirect(True)
-            self.help = tk.Text(self.panel, width=self._WIDTH, font=MONO, wrap="word", padx=6, pady=4, takefocus=False, cursor="arrow",
-                                bg=theme.background, fg=theme.foreground, highlightthickness=1, relief="flat")
+            self.help = tk.Text(self.panel, width=self._WIDTH, font=MONO, wrap="word", padx=px(6), pady=px(4), takefocus=False, cursor="arrow",
+                                bg=theme.background, fg=theme.foreground, highlightthickness=px(1), relief="flat")
             self.help.tag_configure("title", foreground=theme.tokens.get("function"))
             self.help.tag_configure("quiet", foreground=theme.number)
             self.help.bind("<Button-1>", lambda e: "break")  # (the keyboard stays in the code)
             self.help.pack(side=tk.TOP, fill=tk.BOTH, expand=True)
-            self.more = tk.Label(self.panel, text="F1: all of it, in the Help tab", anchor="w", padx=6,
+            self.more = tk.Label(self.panel, text="F1: all of it, in the Help tab", anchor="w", padx=px(6),
                                  bg=theme.gutter, fg=theme.number_current)
         text = self.help
         text.configure(state=tk.NORMAL)
@@ -204,10 +205,10 @@ class CompletionList:
         self.panel.update_idletasks()
         width = self.panel.winfo_reqwidth()
         left, top = self.window.winfo_rootx(), self.window.winfo_rooty()
-        x = left + self.window.winfo_width() + 2
+        x = left + self.window.winfo_width() + px(2)
         edge = max(self.code.winfo_screenwidth(), self.code.winfo_vrootx() + self.code.winfo_vrootwidth())
-        if x + width > edge and left - width - 2 >= self.code.winfo_vrootx():
-            x = left - width - 2
+        if x + width > edge and left - width - px(2) >= self.code.winfo_vrootx():
+            x = left - width - px(2)
         self.panel.geometry(f"+{x}+{top}")
         self.panel.deiconify()
         self.panel.lift()
@@ -303,21 +304,21 @@ class CodeView(ttk.Frame):
         self._tip = None  # (window, expression) while a value tip shows
         self._next_breakpoint = 0
 
-        bar = ttk.Frame(self, padding=(0, 2))
+        bar = ttk.Frame(self, padding=px(0, 2))
         if objects:
             bar.pack(fill=tk.X)
         self.objects = ttk.Combobox(bar, state="readonly", width=24)
         self.objects.pack(side=tk.LEFT)
         self.objects.bind("<<ComboboxSelected>>", lambda e: self._refresh_events())
         self.events = ttk.Combobox(bar, state="readonly", width=24, postcommand=self._refresh_events)
-        self.events.pack(side=tk.LEFT, padx=(4, 0))
+        self.events.pack(side=tk.LEFT, padx=px(4, 0))
         self.events.bind("<<ComboboxSelected>>", self._event_chosen)
 
         # Shown above the code while a run-time error is being pointed out.
         options.ensure_code_font(self)
-        self.error_bar = tk.Label(self, anchor="w", padx=6, pady=2)
+        self.error_bar = tk.Label(self, anchor="w", padx=px(6), pady=px(2))
         # Shown above the code when it's changed while the program runs (see show_note).
-        self.note_bar = tk.Label(self, anchor="w", padx=6, pady=2)
+        self.note_bar = tk.Label(self, anchor="w", padx=px(6), pady=px(2))
         body = ttk.Frame(self)
         self._body = body
         body.pack(fill=tk.BOTH, expand=True)
@@ -342,7 +343,7 @@ class CodeView(ttk.Frame):
         tooltips.dynamic(self.gutter, self.gutter_tip)  # what the marks there mean
         self.text.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         # Messages for problems on the cursor's line, under the code.
-        self.problem_bar = tk.Label(self, anchor="w", padx=6, pady=1)
+        self.problem_bar = tk.Label(self, anchor="w", padx=px(6), pady=px(1))
         self._underline = {"underline": True}
         self.apply_theme(options.theme())
         self.text.tag_raise("current")
@@ -628,7 +629,7 @@ class CodeView(ttk.Frame):
     def _key_released(self, e):
         if self.completions.is_open():
             self.completions.refresh()
-        elif e.keysym == "period" or (e.char and (e.char.isalnum() or e.char == "_") and self._typed_enough()):
+        elif e.keysym in ("period", ".") or (e.char and (e.char.isalnum() or e.char == "_") and self._typed_enough()):
             self._ask_completions()
 
     def _typed_enough(self):
@@ -750,8 +751,8 @@ class CodeView(ttk.Frame):
         self._numbers_job = None
         self.gutter.delete("all")
         lines = int(self.text.index("end-1c").split(".")[0])
-        width = tkfont.nametofont(MONO, root=self).measure("0" * max(2, len(str(lines)))) + 30  # room for the marks
-        if int(self.gutter.cget("width")) != width:
+        width = tkfont.nametofont(MONO, root=self).measure("0" * max(2, len(str(lines)))) + px(30)  # room for the marks
+        if self.gutter.winfo_fpixels(self.gutter.cget("width")) != width:  # (Tk 9's usual: "10c")
             self.gutter.configure(width=width)
         current = int(self.text.index("insert").split(".")[0])
         problem_lines = set(self._problem_lines().values())
@@ -768,29 +769,33 @@ class CodeView(ttk.Frame):
         index = self.text.index("@0,0")  # the first line in view
         while (place := self.text.dlineinfo(index)) is not None:
             n = int(index.split(".")[0])
-            self.gutter.create_text(width - 6, place[1], anchor="ne", text=str(n), font=MONO,
+            self.gutter.create_text(width - px(6), place[1], anchor="ne", text=str(n), font=MONO,
                                     fill=self.theme.number_current if n == current else self.theme.number)
             middle = place[1] + place[3] // 2
+
+            def at(*spots, middle=middle):
+                """The marks' (x, y)s, in units from the line's middle, as the gutter's pixels."""
+                return [px(spot) + (middle if i % 2 else 0) for i, spot in enumerate(spots)]
+
             if n in breakpoints:
                 off = n in disabled  # switched off in the Breakpoints tab: hollow
                 look = {"fill": "" if off else self.theme.breakpoint, "outline": self.theme.breakpoint,
-                        "width": 2 if off else 1, "tags": "breakpoint"}
+                        "width": px(2 if off else 1), "tags": "breakpoint"}
                 if n in logpoints:  # a diamond, as VS Code draws a logpoint
-                    self.gutter.create_polygon(7, middle - 6, 13, middle, 7, middle + 6, 1, middle, **look)
+                    self.gutter.create_polygon(at(7, -6, 13, 0, 7, 6, 1, 0), **look)
                 else:
-                    self.gutter.create_oval(2, middle - 5, 12, middle + 5, **look)
+                    self.gutter.create_oval(at(2, -5, 12, 5), **look)
                 if n in conditional and not off and n not in logpoints:  # a + on it, as Visual Studio marks a condition or hit count
-                    self.gutter.create_line(4, middle, 11, middle, fill="#ffffff", width=2, tags="breakpoint")
-                    self.gutter.create_line(7, middle - 3, 7, middle + 4, fill="#ffffff", width=2, tags="breakpoint")
+                    self.gutter.create_line(at(4, 0, 11, 0), fill="#ffffff", width=px(2), tags="breakpoint")
+                    self.gutter.create_line(at(7, -3, 7, 4), fill="#ffffff", width=px(2), tags="breakpoint")
             if n == (self._drag_to or paused):
                 dragged = self._drag_to is not None and self._drag_to != paused
-                self.gutter.create_polygon(2, middle - 4, 8, middle - 4, 8, middle - 7, 14, middle, 8, middle + 7,
-                                           8, middle + 4, 2, middle + 4, fill="" if dragged else self.theme.arrow,
+                self.gutter.create_polygon(at(2, -4, 8, -4, 8, -7, 14, 0, 8, 7, 8, 4, 2, 4), fill="" if dragged else self.theme.arrow,
                                            outline=self.theme.arrow if dragged else
                                            self.theme.foreground if n in breakpoints else "",
-                                           width=2 if dragged else 1, tags="arrow")
+                                           width=px(2 if dragged else 1), tags="arrow")
             if n in problem_lines:
-                self.gutter.create_oval(16, middle - 3, 22, middle + 3, fill=self.theme.problem, outline="", tags="problem")
+                self.gutter.create_oval(at(16, -3, 22, 3), fill=self.theme.problem, outline="", tags="problem")
             following = self.text.index(f"{index} +1line")
             if following == index:
                 break  # the last line
@@ -973,10 +978,10 @@ class CodeView(ttk.Frame):
         window = tk.Toplevel(self)
         window.wm_overrideredirect(True)  # no title bar or border from the window manager
         chrome = self.theme.chrome
-        tk.Label(window, text=text, font=MONO, justify="left", wraplength=640, padx=4, pady=2, relief="solid", bd=1,
+        tk.Label(window, text=text, font=MONO, justify="left", wraplength=px(640), padx=px(4), pady=px(2), relief="solid", bd=px(1),
                  background=chrome.window if chrome else "#ffffe1",
                  foreground=chrome.text if chrome else "#000000").pack()
-        window.wm_geometry(f"+{x + 12}+{y + 16}")
+        window.wm_geometry(f"+{x + px(12)}+{y + px(16)}")
         self._tip = (window, expression)
 
     def hide_tip(self):

@@ -8,15 +8,17 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from readymade import menus
+from readymade import menus, scaling
 from readymade.controls import REGISTRY
 from readymade.ide import options, tooltips
 from readymade.ide.dialog import Dialog
+from readymade.scaling import px
 
 MONO = options.CODE_FONT  # code and output: Tools > Options chooses it
 
 
 ICONS = Path(__file__).resolve().parent / "icons"  # (made by tools/make_toolbox_icons.py)
+ICON_SIZES = (20, 25, 30, 35, 40, 50, 60)  # for screens at 100%, 125%... 300%
 
 
 class Toolbox(ttk.Frame):
@@ -25,16 +27,17 @@ class Toolbox(ttk.Frame):
     and scrolls when it's taller than the panel."""
 
     def __init__(self, master, on_double_click):
-        super().__init__(master, padding=4)
-        ttk.Label(self, text="Toolbox").pack(anchor="w", pady=(0, 4))
+        super().__init__(master, padding=px(4))
+        ttk.Label(self, text="Toolbox").pack(anchor="w", pady=px(0, 4))
         self._var = tk.StringVar(self, value="")
         self._on_double_click = on_double_click
         self._pending_drop = ""
         self._usual = {}  # button -> its colors before a theme changed them
         self._theme = "light"
         self._images = {}  # (theme, tool) -> its PhotoImage (Tk drops an image nothing in Python holds)
-        scaling = float(self.tk.call("tk", "scaling"))  # pixels per point: 1.33 at 96 dpi
-        self._size = 40 if scaling >= 1.9 else 20  # (a high-DPI screen: the bigger icons)
+        self._size = max(size for size in ICON_SIZES if size <= max(px(20), 20))
+        if scaling.factor == 1 and float(self.tk.call("tk", "scaling")) >= 1.9:
+            self._size = 40  # (Tk 8 on Linux, on a high-DPI screen: its fonts are big, though nothing else is)
         body = ttk.Frame(self)
         body.pack(fill=tk.BOTH, expand=True)
         self._scroller = tk.Canvas(body, highlightthickness=0, bd=0,
@@ -50,7 +53,7 @@ class Toolbox(ttk.Frame):
         self.buttons = {}  # tool ("" for the pointer) -> its button
         for value in ["", *REGISTRY]:
             button = tk.Radiobutton(self._grid, image=self._icon(value), value=value, variable=self._var,
-                                    indicatoron=False, padx=3, pady=3)
+                                    indicatoron=False, padx=px(3), pady=px(3))
             tooltips.tip(button, _tool_tip(value))
             if value:
                 tags = button.bindtags()
@@ -59,7 +62,7 @@ class Toolbox(ttk.Frame):
             for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
                 button.bind(sequence, self._wheel, add="+")
             self.buttons[value] = button
-        self._cell = max(b.winfo_reqwidth() for b in self.buttons.values()) + 2
+        self._cell = max(b.winfo_reqwidth() for b in self.buttons.values()) + 2 * px(1)
         self._columns = 0
         self._scroller["width"] = 3 * self._cell  # three across, until the panel is made wider
         self._scroller.bind("<Configure>", lambda e: self._arrange())
@@ -82,7 +85,7 @@ class Toolbox(ttk.Frame):
         if columns != self._columns:
             self._columns = columns
             for index, button in enumerate(self.buttons.values()):
-                button.grid(row=index // columns, column=index % columns, padx=1, pady=1)
+                button.grid(row=index // columns, column=index % columns, padx=px(1), pady=px(1))
             self._grid.update_idletasks()
         height = self._grid.winfo_reqheight()
         self._scroller.configure(scrollregion=(0, 0, 0, height))
@@ -140,11 +143,11 @@ class ProjectExplorer(ttk.Frame):
     right-click for more."""
 
     def __init__(self, master, app):
-        super().__init__(master, padding=4)
+        super().__init__(master, padding=px(4))
         self.app = app
         ttk.Label(self, text="Project").pack(anchor="w")
         self.tree = ttk.Treeview(self, show="tree", selectmode="browse", height=8)
-        self.tree.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
+        self.tree.pack(fill=tk.BOTH, expand=True, pady=px(2, 0))
         self.tree.bind("<Double-Button-1>", lambda e: self._open("design"))
         self.tree.bind("<Return>", lambda e: self._open("design"))
         for sequence in menus.context_clicks(self.tree):
@@ -376,7 +379,7 @@ class PropertiesPanel(ttk.Frame):
     """
 
     def __init__(self, master, app=None):
-        super().__init__(master, padding=4)
+        super().__init__(master, padding=px(4))
         self.app = app
         self.current = None
         self._rows: dict[str, tuple[tk.StringVar, bool]] = {}  # prop -> (shown value, edited in a dialog)
@@ -384,13 +387,13 @@ class PropertiesPanel(ttk.Frame):
         self._swatches: dict[str, tk.Label] = {}  # color prop -> the patch showing its color
         ttk.Label(self, text="Properties").pack(anchor="w")
         self.objects = ttk.Combobox(self, state="readonly", width=24)
-        self.objects.pack(fill=tk.X, pady=(2, 6))
+        self.objects.pack(fill=tk.X, pady=px(2, 6))
         self.objects.bind("<<ComboboxSelected>>", lambda e: self.app and self._object_chosen(self.objects.get()))
         # The rows scroll when there are more than fit.
         body = ttk.Frame(self)
         body.pack(fill=tk.BOTH, expand=True)
         style = ttk.Style(self)
-        style.configure("Dots.TButton", padding=(2, 0))
+        style.configure("Dots.TButton", padding=px(2, 0))
         self._scroller = tk.Canvas(body, highlightthickness=0, bd=0, background=style.lookup("TFrame", "background"))
         self._bar = ttk.Scrollbar(body, command=self._scroller.yview)
         self._scroller.configure(yscrollcommand=self._bar.set)
@@ -408,7 +411,7 @@ class PropertiesPanel(ttk.Frame):
     def _fit_rows(self):
         """Make the rows as wide as the panel, and show the scrollbar only when they don't all fit."""
         self._scroller.itemconfigure(self._rows_window, width=self._scroller.winfo_width())
-        if int(self._scroller["width"]) != self.grid_frame.winfo_reqwidth():
+        if self._scroller.winfo_fpixels(self._scroller["width"]) != self.grid_frame.winfo_reqwidth():  # (Tk 9: "10c")
             self._scroller["width"] = self.grid_frame.winfo_reqwidth()  # the panel's natural width, not a canvas's
         height = self.grid_frame.winfo_reqheight()
         self._scroller.configure(scrollregion=(0, 0, 0, height))
@@ -485,7 +488,7 @@ class PropertiesPanel(ttk.Frame):
         multiline = dict(props).get("multiline", False)
         for row, (prop, value) in enumerate(props):
             label = ttk.Label(self.grid_frame, text=prop)
-            label.grid(row=row, column=0, sticky="w", padx=(0, 6), pady=1)
+            label.grid(row=row, column=0, sticky="w", padx=px(0, 6), pady=px(1))
             self._connect_row(label)
             var = tk.StringVar(self, value=_display(value))
             in_dialog = isinstance(value, list) or (prop == "text" and multiline)
@@ -498,7 +501,7 @@ class PropertiesPanel(ttk.Frame):
                 entry.bind("<FocusOut>", lambda e, p=prop: self.commit(p))
                 swatch = None
                 if chooser == "color":
-                    swatch = self._swatches[prop] = tk.Label(editor, width=2, relief="solid", bd=1)
+                    swatch = self._swatches[prop] = tk.Label(editor, width=2, relief="solid", bd=px(1))
                     self._swatch_usual = swatch.cget("background")  # shown for "", the usual color
                     self._show_swatch(prop, value)
                 dots = ttk.Button(editor, text="...", width=3, style="Dots.TButton",
@@ -506,7 +509,7 @@ class PropertiesPanel(ttk.Frame):
                 # (packed from the right first, so the button and swatch keep their room)
                 dots.pack(side=tk.RIGHT)
                 if swatch is not None:
-                    swatch.pack(side=tk.RIGHT, padx=(2, 0), fill=tk.Y)
+                    swatch.pack(side=tk.RIGHT, padx=px(2, 0), fill=tk.Y)
                 entry.pack(side=tk.LEFT, fill=tk.X, expand=True)
             elif choices:
                 editor = ttk.Combobox(self.grid_frame, textvariable=var, values=choices, state="readonly", width=16)
@@ -520,7 +523,7 @@ class PropertiesPanel(ttk.Frame):
                 editor = ttk.Entry(self.grid_frame, textvariable=var, width=18)
                 editor.bind("<Return>", lambda e, p=prop: self.commit(p))
                 editor.bind("<FocusOut>", lambda e, p=prop: self.commit(p))
-            editor.grid(row=row, column=1, sticky="ew", pady=1)
+            editor.grid(row=row, column=1, sticky="ew", pady=px(1))
             self._connect_row(editor)
             self._rows[prop] = (var, in_dialog)
             self._editors[prop] = editor
@@ -600,7 +603,7 @@ class PropertiesPanel(ttk.Frame):
             return
         dialog = Dialog(self.app.app, f"{obj}.{prop}", resizable=True, padding=8)
         hint = "One item per line:" if isinstance(value, list) else "Text:"
-        ttk.Label(dialog.body, text=hint).pack(anchor="w", pady=(0, 2))
+        ttk.Label(dialog.body, text=hint).pack(anchor="w", pady=px(0, 2))
         text = tk.Text(dialog.body, width=32, height=10, font=options.ensure_code_font(dialog), undo=True)
         text.pack(fill=tk.BOTH, expand=True)
         text.insert("1.0", "\n".join(map(_line, value)) if isinstance(value, list) else value)
@@ -631,7 +634,7 @@ class ImmediateWindow(ttk.Frame):
     """Program output, plus a Python prompt into the running program (or the IDE when stopped)."""
 
     def __init__(self, master, on_line):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._on_line = on_line
         self._history: list[str] = []
         self._history_pos = 0
@@ -644,11 +647,11 @@ class ImmediateWindow(ttk.Frame):
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
         self.output.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
         prompt = ttk.Frame(self)
-        prompt.pack(fill=tk.X, pady=(2, 0))
+        prompt.pack(fill=tk.X, pady=px(2, 0))
         self.prompt = ttk.Label(prompt, text=">>>", font=MONO)  # "input:" while the program waits for input()
         self.prompt.pack(side=tk.LEFT)
         self.entry = ttk.Entry(prompt, font=MONO)
-        self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=(4, 0))
+        self.entry.pack(side=tk.LEFT, fill=tk.X, expand=True, padx=px(4, 0))
         self.entry.bind("<Return>", self._submit)
         self.entry.bind("<Up>", lambda e: self._recall(-1))
         self.entry.bind("<Down>", lambda e: self._recall(1))
@@ -693,18 +696,18 @@ class ProblemsPanel(ttk.Frame):
     (or press Enter) to go to it; on_open(path, line, column) does the going."""
 
     def __init__(self, master, on_open):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._on_open = on_open
         self.status = ttk.Label(self, style="Note.TLabel")
         self.status.pack(anchor="w")
         body = ttk.Frame(self)
-        body.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
+        body.pack(fill=tk.BOTH, expand=True, pady=px(2, 0))
         self.tree = ttk.Treeview(body, columns=("file", "line", "problem"), show="headings", height=6,
                                  selectmode="browse", style="Problems.Treeview")
         for column, heading, width, stretch in (("file", "File", 140, False), ("line", "Line", 60, False),
                                                 ("problem", "Problem", 600, True)):
             self.tree.heading(column, text=heading, anchor="w")
-            self.tree.column(column, width=width, stretch=stretch, anchor="w")
+            self.tree.column(column, width=px(width), stretch=stretch, anchor="w")
         scroll = ttk.Scrollbar(body, command=self.tree.yview)
         self.tree.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
@@ -750,18 +753,18 @@ class HelpPanel(ttk.Frame):
     documentation when there's a page about it."""
 
     def __init__(self, master):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         top = ttk.Frame(self)
         top.pack(fill=tk.X)
         self.title = ttk.Label(top, font=("TkDefaultFont", 11, "bold"))
         self.title.pack(side=tk.LEFT)
         self.subtitle = ttk.Label(top, style="Note.TLabel")
-        self.subtitle.pack(side=tk.LEFT, padx=8)
+        self.subtitle.pack(side=tk.LEFT, padx=px(8))
         self.docs = ttk.Button(top, text="Python documentation")
         body = ttk.Frame(self)
-        body.pack(fill=tk.BOTH, expand=True, pady=(2, 0))
+        body.pack(fill=tk.BOTH, expand=True, pady=px(2, 0))
         options.ensure_code_font(self)
-        self.text = tk.Text(body, height=8, font=MONO, wrap="word", state=tk.DISABLED, padx=4, highlightthickness=0)
+        self.text = tk.Text(body, height=8, font=MONO, wrap="word", state=tk.DISABLED, padx=px(4), highlightthickness=0)
         scroll = ttk.Scrollbar(body, command=self.text.yview)
         self.text.configure(yscrollcommand=scroll.set)
         scroll.pack(side=tk.RIGHT, fill=tk.Y)
@@ -801,7 +804,7 @@ def _tree(master, columns, style_name, show="headings"):
                         selectmode="browse", style=style_name)
     for column, heading, width, stretch in columns:
         tree.heading(column, text=heading, anchor="w")
-        tree.column(column, width=width, stretch=stretch, anchor="w")
+        tree.column(column, width=px(width), stretch=stretch, anchor="w")
     scroll = ttk.Scrollbar(body, command=tree.yview)
     tree.configure(yscrollcommand=scroll.set)
     scroll.pack(side=tk.RIGHT, fill=tk.Y)
@@ -818,7 +821,7 @@ class LocalsPanel(ttk.Frame):
     COLUMNS = (("#0", "Name", 160, False), ("value", "Value", 360, True), ("type", "Type", 100, False))
 
     def __init__(self, master, on_expand, on_assign=None):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._on_expand = on_expand
         self._on_assign = on_assign
         self.tree = _tree(self, self.COLUMNS, "Debug.Treeview", show="tree headings")
@@ -1047,7 +1050,7 @@ class CallStackPanel(ttk.Frame):
     Choosing one (on_select(index)) shows its place, its variables, and runs Immediate lines there."""
 
     def __init__(self, master, on_select):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._on_select = on_select
         self.tree = _tree(self, (("function", "Function", 200, False), ("place", "File and line", 400, True)),
                           "Debug.Treeview")
@@ -1103,7 +1106,7 @@ class BreakpointsPanel(ttk.Frame):
     ON, OFF = "\u25cf", "\u25cb"  # ● ○, as the line numbers show them
 
     def __init__(self, master, on_go, on_switch, on_condition, on_remove, on_remove_all, on_watch=None):
-        super().__init__(master, padding=(4, 2))
+        super().__init__(master, padding=px(4, 2))
         self._on = {"go": on_go, "switch": on_switch, "condition": on_condition, "remove": on_remove}
         self._on_watch = on_watch or (lambda action, index: None)  # (action, the watch's index)
         self.tree = _tree(self, (("on", "", 30, False), ("file", "File", 110, False), ("line", "Line", 50, False),

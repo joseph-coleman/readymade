@@ -17,10 +17,11 @@ import weakref
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance, usersettings
+from readymade import appearance, scaling, usersettings
 from readymade.ide import helptext, themes, tooltips
 from readymade.ide.dialog import Dialog
 from readymade.protocol import Cmd
+from readymade.scaling import px
 
 CODE_FONT = "ReadymadeCode"  # the named font code shows in; changing it changes every place at once
 INDENTS = (2, 4, 8)
@@ -111,9 +112,32 @@ def apply_chrome(app, chrome):
     dark_title_bar(app.root, chrome is not None)
 
 
+# clam's own sizes in Tk 8, where they're pixels (Tk 9's are in points, so they follow the screen).
+_CLAM_SIZES = {
+    "TButton": {"padding": (5,)}, "TMenubutton": {"padding": (5,)}, "Toolbutton": {"padding": (2,)},
+    "TCheckbutton": {"padding": (2,), "indicatorsize": (10,), "indicatormargin": (1, 1, 4, 1)},
+    "TRadiobutton": {"padding": (2,), "indicatorsize": (10,), "indicatormargin": (1, 1, 4, 1)},
+    "TCombobox": {"arrowsize": (14,)}, "TSpinbox": {"padding": (2, 0, 10, 0), "arrowsize": (10,)},
+    "TScrollbar": {"arrowsize": (14,)}, "TScale": {"arrowsize": (14,), "sliderlength": (30,)},
+    "TLabelframe": {"labelmargins": (0, 0, 0, 4)}, "TNotebook.Tab": {"padding": (6, 2, 6, 2)},
+    "Sash": {"sashthickness": (6,)}, "Heading": {"padding": (3,)},
+    "Item": {"indicatorsize": (12,), "indicatormargins": (2, 2, 4, 2)},
+}
+
+
+def use_clam(root):
+    """Use ttk's clam theme, with its sizes to suit the screen. (Dark is made from it.)"""
+    style = ttk.Style(root)
+    style.theme_use("clam")
+    scaling.fit_trees(root)
+    if scaling.factor != 1 and tk.TkVersion < 8.7:
+        for name, sizes in _CLAM_SIZES.items():
+            style.configure(name, **{option: [scaling.px(size) for size in each] for option, each in sizes.items()})
+
+
 def _style_own(style, chrome):
     """readymade's own ttk styles, which each theme needs (a theme keeps its own styles)."""
-    style.configure("Dots.TButton", padding=(2, 0))
+    style.configure("Dots.TButton", padding=px(2, 0))
     style.configure("Note.TLabel", foreground=chrome.note if chrome else "gray40")
 
 
@@ -226,37 +250,37 @@ class OptionsDialog(Dialog):
         self.break_on_all = tk.BooleanVar(self, usersettings.get("break-on-all-errors", False) is True)
 
         body = self.body
-        ttk.Label(body, text="Code font:").grid(row=0, column=0, sticky="w", pady=4)
-        shown = ttk.Label(body, width=28, relief="sunken", padding=(4, 1))
-        shown.grid(row=0, column=1, sticky="w", padx=(8, 4))
+        ttk.Label(body, text="Code font:").grid(row=0, column=0, sticky="w", pady=px(4))
+        shown = ttk.Label(body, width=28, relief="sunken", padding=px(4, 1))
+        shown.grid(row=0, column=1, sticky="w", padx=px(8, 4))
         self.font.trace_add("write", lambda *_: shown.configure(text=self.font.get() or "(the usual)"))
         shown.configure(text=self.font.get() or "(the usual)")
         ttk.Button(body, text="...", width=3, command=self._choose_font).grid(row=0, column=2)
-        ttk.Button(body, text="Usual", command=lambda: self.font.set("")).grid(row=0, column=3, padx=(4, 0))
-        ttk.Label(body, text="Indent:").grid(row=1, column=0, sticky="w", pady=4)
+        ttk.Button(body, text="Usual", command=lambda: self.font.set("")).grid(row=0, column=3, padx=px(4, 0))
+        ttk.Label(body, text="Indent:").grid(row=1, column=0, sticky="w", pady=px(4))
         indent = ttk.Frame(body)
-        indent.grid(row=1, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        indent.grid(row=1, column=1, columnspan=3, sticky="w", padx=px(8, 0))
         ttk.Combobox(indent, textvariable=self.indent, values=[str(n) for n in INDENTS], state="readonly",
                      width=4).pack(side=tk.LEFT)
-        ttk.Label(indent, text="spaces").pack(side=tk.LEFT, padx=(4, 0))
-        ttk.Label(body, text="Theme:").grid(row=2, column=0, sticky="w", pady=4)
+        ttk.Label(indent, text="spaces").pack(side=tk.LEFT, padx=px(4, 0))
+        ttk.Label(body, text="Theme:").grid(row=2, column=0, sticky="w", pady=px(4))
         choices = ttk.Frame(body)
-        choices.grid(row=2, column=1, columnspan=3, sticky="w", padx=(8, 0))
+        choices.grid(row=2, column=1, columnspan=3, sticky="w", padx=px(8, 0))
         for name, label in (("light", "Light"), ("dark", "Dark")):
-            ttk.Radiobutton(choices, text=label, value=name, variable=self.theme).pack(side=tk.LEFT, padx=(0, 8))
+            ttk.Radiobutton(choices, text=label, value=name, variable=self.theme).pack(side=tk.LEFT, padx=px(0, 8))
         errors = ttk.Checkbutton(body, text="Break on errors in event handlers (when run from here)",
                                  variable=self.break_on_errors, command=self._errors_chosen)
-        errors.grid(row=3, column=0, columnspan=4, sticky="w", pady=(4, 0))
+        errors.grid(row=3, column=0, columnspan=4, sticky="w", pady=px(4, 0))
         tooltips.tip(errors, "When an event handler fails, the program pauses at the line that failed, with its "
                              "variables in Locals (instead of only printing the error)")
         self.all_errors = ttk.Checkbutton(
             body, text="Also where an error is raised, even if a try catches it (slower)", variable=self.break_on_all)
-        self.all_errors.grid(row=4, column=0, columnspan=4, sticky="w", padx=(20, 0), pady=(2, 4))
+        self.all_errors.grid(row=4, column=0, columnspan=4, sticky="w", padx=px(20, 0), pady=px(2, 4))
         tooltips.tip(self.all_errors, "Pause as soon as an error is raised in your code, before a try catches it: "
                                       "for errors a try is hiding. It watches every line, so it's slower.")
         self._errors_chosen()
         ttk.Label(body, text="These are yours, for all your projects.", style="Note.TLabel").grid(
-            row=5, column=0, columnspan=4, sticky="w", pady=(8, 0))
+            row=5, column=0, columnspan=4, sticky="w", pady=px(8, 0))
         self.add_buttons(help=lambda: helptext.dialog("options"))
 
     def _errors_chosen(self):

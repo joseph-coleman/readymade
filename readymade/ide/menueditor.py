@@ -14,6 +14,7 @@ from tkinter import messagebox, ttk
 from readymade import menus
 from readymade.form import check_name
 from readymade.ide.dialog import Dialog
+from readymade.scaling import px
 
 
 class MenuEditor(Dialog):
@@ -28,29 +29,29 @@ class MenuEditor(Dialog):
 
         body = self.body
         self.tree = ttk.Treeview(body, columns=("shortcut",), show="tree", selectmode="browse", height=14)
-        self.tree.column("#0", width=220)
-        self.tree.column("shortcut", width=90)
+        self.tree.column("#0", width=px(220))
+        self.tree.column("shortcut", width=px(90))
         self.tree.grid(row=0, column=0, rowspan=2, sticky="nsew")
         self.tree.bind("<<TreeviewSelect>>", lambda e: self._load_fields())
         body.columnconfigure(0, weight=1)
         body.rowconfigure(1, weight=1)
 
-        fields = ttk.Frame(body, padding=(8, 0, 0, 0))
+        fields = ttk.Frame(body, padding=px(8, 0, 0, 0))
         fields.grid(row=0, column=1, sticky="new")
         self.text_var, self.name_var = tk.StringVar(self), tk.StringVar(self)
         self.checked_var, self.enabled_var = tk.BooleanVar(self), tk.BooleanVar(self)
         self.fields = []
         for row, (label, var) in enumerate((("Text", self.text_var), ("Name", self.name_var))):
-            ttk.Label(fields, text=label).grid(row=row, column=0, sticky="w", pady=2)
+            ttk.Label(fields, text=label).grid(row=row, column=0, sticky="w", pady=px(2))
             entry = ttk.Entry(fields, textvariable=var, width=30)
-            entry.grid(row=row, column=1, sticky="ew", pady=2)
+            entry.grid(row=row, column=1, sticky="ew", pady=px(2))
             self.fields.append(entry)
         self.text_entry = self.fields[0]
 
         # The shortcut: Tk binds modifiers plus a key, so that's how it's chosen.
-        ttk.Label(fields, text="Shortcut").grid(row=2, column=0, sticky="w", pady=2)
+        ttk.Label(fields, text="Shortcut").grid(row=2, column=0, sticky="w", pady=px(2))
         shortcut = ttk.Frame(fields)
-        shortcut.grid(row=2, column=1, sticky="w", pady=2)
+        shortcut.grid(row=2, column=1, sticky="w", pady=px(2))
         self.modifier_vars = {m: tk.BooleanVar(self) for m in menus.MODIFIERS}
         for modifier, var in self.modifier_vars.items():
             box = ttk.Checkbutton(shortcut, text=menus.modifier_label(modifier), variable=var)
@@ -58,27 +59,27 @@ class MenuEditor(Dialog):
             self.fields.append(box)
         self.key_var = tk.StringVar(self)
         key = ttk.Combobox(shortcut, textvariable=self.key_var, values=("", *menus.KEYS), width=7)
-        key.pack(side=tk.LEFT, padx=(4, 0))
+        key.pack(side=tk.LEFT, padx=px(4, 0))
         self.fields.append(key)
-        self.shortcut_error = ttk.Label(fields, foreground="#b00020", wraplength=260)
+        self.shortcut_error = ttk.Label(fields, foreground="#b00020", wraplength=px(260))
         self.shortcut_error.grid(row=3, column=1, sticky="w")
 
         for row, (label, var) in enumerate((("Checked", self.checked_var), ("Enabled", self.enabled_var)), start=4):
             box = ttk.Checkbutton(fields, text=label, variable=var)
             box.grid(row=row, column=1, sticky="w")
             self.fields.append(box)
-        ttk.Label(fields, text="Use & before the access key: &File", style="Note.TLabel").grid(row=6, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Label(fields, text="Use & before the access key: &File", style="Note.TLabel").grid(row=6, column=0, columnspan=2, sticky="w", pady=px(6, 0))
         for var in (self.text_var, self.name_var, self.key_var, *self.modifier_vars.values(), self.checked_var, self.enabled_var):
             var.trace_add("write", lambda *_, v=var: self._field_changed(v))
 
-        buttons = ttk.Frame(body, padding=(8, 8, 0, 0))
+        buttons = ttk.Frame(body, padding=px(8, 8, 0, 0))
         buttons.grid(row=1, column=1, sticky="nw")
         for label, command in (
             ("Add", self.add), ("Add Inside", self.add_inside), ("Add Separator", self.add_separator),
             ("Delete", self.delete), ("Move Up", lambda: self.move(-1)), ("Move Down", lambda: self.move(1)),
             ("Indent →", self.indent), ("← Outdent", self.outdent),
         ):
-            ttk.Button(buttons, text=label, command=command, width=14).pack(fill=tk.X, pady=1)
+            ttk.Button(buttons, text=label, command=command, width=14).pack(fill=tk.X, pady=px(1))
 
         self.add_buttons(enter=False)
 

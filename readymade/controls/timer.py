@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import tkinter as tk
 
+from readymade import scaling
 from readymade.controls.base import Control, Event, register
 
 
@@ -37,11 +38,11 @@ class Timer(Control):
         self._enabled = True
         if not self.design:
             return tk.Frame(parent)  # never shown; it just schedules the ticks
-        size = self.default_size[0]
-        icon = tk.Canvas(parent, width=size, height=size, highlightthickness=1, highlightbackground="gray40")
-        icon.create_oval(5, 5, size - 5, size - 5, fill="white", width=2)
-        icon.create_line(size // 2, size // 2, size // 2, 9, width=2)
-        icon.create_line(size // 2, size // 2, size - 10, size // 2, width=2)
+        size, px = self.default_size[0], scaling.px
+        icon = tk.Canvas(parent, width=px(size), height=px(size), highlightthickness=1, highlightbackground="gray40")
+        icon.create_oval(px(5), px(5), px(size - 5), px(size - 5), fill="white", width=px(2))
+        icon.create_line(px(size // 2), px(size // 2), px(size // 2), px(9), width=px(2))
+        icon.create_line(px(size // 2), px(size // 2), px(size - 10), px(size // 2), width=px(2))
         return icon
 
     @property
@@ -66,7 +67,8 @@ class Timer(Control):
 
     def _place(self):
         if self._ready and self.design:
-            self.widget.place(x=self._left, y=self._top, width=self.width, height=self.height)
+            left, top, width, height = scaling.box(self._rect())
+            self.widget.place(x=left, y=top, width=width, height=height)
 
     def bind_event(self, event, handler):
         self._handler = handler

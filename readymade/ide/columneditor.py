@@ -18,6 +18,7 @@ from readymade.controls.datatable import FORMATS, KINDS, ColumnKind
 from readymade.ide import helptext
 from readymade.ide.dialog import Dialog
 from readymade.ide.tooltips import tip
+from readymade.scaling import px
 
 # The settings shown for each kind (the others are hidden), beyond those every kind has.
 FITS = {
@@ -106,14 +107,14 @@ class ColumnsEditor(Dialog):
         self.list = ttk.Treeview(body, columns=("name", "kind"), show="headings", selectmode="browse", height=14)
         self.list.heading("name", text="Column")
         self.list.heading("kind", text="Kind")
-        self.list.column("name", width=150)
-        self.list.column("kind", width=80)
+        self.list.column("name", width=px(150))
+        self.list.column("kind", width=px(80))
         self.list.grid(row=0, column=0, rowspan=2, sticky="nsew")
         self.list.bind("<<TreeviewSelect>>", lambda e: self._load())
         body.columnconfigure(0, weight=1)
         body.rowconfigure(1, weight=1)
 
-        fields = self.fields = ttk.Frame(body, padding=(8, 0, 0, 0))
+        fields = self.fields = ttk.Frame(body, padding=px(8, 0, 0, 0))
         fields.grid(row=0, column=1, rowspan=2, sticky="new")
         self.vars, self.rows = {}, {}
         for row, (setting, label) in enumerate((("name", "Name"), ("header", "Header (shown)"), ("kind", "Kind"),
@@ -122,7 +123,7 @@ class ColumnsEditor(Dialog):
                                                 ("max_length", "Most characters"), ("min", "Least"),
                                                 ("max", "Most"), ("default", "Default (new rows)"))):
             text = ttk.Label(fields, text=label)
-            text.grid(row=2 * row, column=0, sticky="nw", pady=2, padx=(0, 6))
+            text.grid(row=2 * row, column=0, sticky="nw", pady=px(2), padx=px(0, 6))
             if setting == "choices":
                 field = self.choices = tk.Text(fields, width=24, height=4, undo=True)
                 field.bind("<<Modified>>", lambda e: self._choices_changed())
@@ -139,33 +140,33 @@ class ColumnsEditor(Dialog):
                 else:
                     field = ttk.Entry(fields, textvariable=var, width=28)
                 var.trace_add("write", lambda *_, s=setting: self._changed(s))
-            field.grid(row=2 * row, column=1, sticky="ew", pady=2)
+            field.grid(row=2 * row, column=1, sticky="ew", pady=px(2))
             self.rows[setting] = (text, field)
             if setting == "format":  # (what it looks like, under it)
                 self.sample = ttk.Label(fields, style="Note.TLabel")
                 self.sample.grid(row=2 * row + 1, column=1, sticky="w")
         flags = ttk.Frame(fields)
-        flags.grid(row=30, column=1, sticky="w", pady=(4, 0))
+        flags.grid(row=30, column=1, sticky="w", pady=px(4, 0))
         for i, flag in enumerate(FLAGS):
             var = self.vars[flag] = tk.BooleanVar(self)
             ttk.Checkbutton(flags, text=flag.capitalize(), variable=var).grid(row=i // 3, column=i % 3, sticky="w",
-                                                                              padx=(0, 8))
+                                                                              padx=px(0, 8))
             var.trace_add("write", lambda *_, s=flag: self._changed(s))
-        self.problem = ttk.Label(fields, foreground="#b00020", wraplength=300, justify="left")
-        self.problem.grid(row=31, column=0, columnspan=2, sticky="w", pady=(6, 0))
-        self.note = ttk.Label(fields, style="Note.TLabel", wraplength=300, justify="left",
+        self.problem = ttk.Label(fields, foreground="#b00020", wraplength=px(300), justify="left")
+        self.problem.grid(row=31, column=0, columnspan=2, sticky="w", pady=px(6, 0))
+        self.note = ttk.Label(fields, style="Note.TLabel", wraplength=px(300), justify="left",
                               text="A formula or validator (a function) is set in code, in Form_load: "
                                    "self.Items.columns[\"Total\"].formula = lambda row: ...")
-        self.note.grid(row=32, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        self.note.grid(row=32, column=0, columnspan=2, sticky="w", pady=px(6, 0))
 
-        buttons = ttk.Frame(body, padding=(8, 8, 0, 0))
+        buttons = ttk.Frame(body, padding=px(8, 8, 0, 0))
         buttons.grid(row=2, column=0, sticky="w")
         for label, command in (("Add", self.add), ("Delete", self.delete), ("Move Up", lambda: self.move(-1)),
                                ("Move Down", lambda: self.move(1))):
-            ttk.Button(buttons, text=label, command=command).pack(side=tk.LEFT, padx=(0, 4))
+            ttk.Button(buttons, text=label, command=command).pack(side=tk.LEFT, padx=px(0, 4))
         if database is not None:
             self.from_database = ttk.Button(body, text="From Database", command=self.add_from_database)
-            self.from_database.grid(row=2, column=1, sticky="w", padx=(8, 0), pady=(8, 0))
+            self.from_database.grid(row=2, column=1, sticky="w", padx=px(8, 0), pady=px(8, 0))
             tip(self.from_database, "Add the columns its database table has and this list hasn't; these stay as they are")
         self.add_buttons(enter=False, help=lambda: helptext.dialog("columns"))
         self._show_list(0)

@@ -5,7 +5,7 @@ from __future__ import annotations
 import sys
 import tkinter as tk
 
-from readymade import appearance, pictures
+from readymade import appearance, pictures, scaling
 from readymade import shapes as _shapes
 from readymade.controls.base import _MOUSE_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Tooltip
@@ -58,6 +58,7 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         self._natural = None  # the picture's own size
         self._drawing = None  # the picture as a Pillow image, once code draws on it
         self._figure = None  # a matplotlib Figure shown, drawn again at each new size
+        self._figure_size = None  # its size when last drawn (on a high-DPI screen _drawing has more pixels)
         self._figure_timer = None  # drawing it again in a moment (see _draw_figure_later)
         self._draw = None
         self._version = 0  # counts drawing changes, so the screen knows to catch up
@@ -108,7 +109,7 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
     def picture_size(self):
         """(width, height) of the picture itself, in pixels; None without one."""
         if self._drawing is not None:
-            return self._drawing.size
+            return self._drawing.size if self._figure is None else self._figure_size
         return self._natural
 
     @property
@@ -119,7 +120,8 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
     def _place(self):
         if self._ready and self._sizing == "autosize" and self._photo is not None:
             edge = 2 * self._border
-            self._width, self._height = self._photo.width() + edge, self._photo.height() + edge
+            width, height = self.picture_size
+            self._width, self._height = width + edge, height + edge
         super()._place()
         if self._ready and self._shown != self._showing():  # first shown, or a scaled picture's new size
             resizing = self._figure is not None and self._drawing is not None
@@ -144,12 +146,17 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
 
     def _inner_size(self):
         edge = 2 * self._border
-        _, _, width, height = self._rect()
+        return max(1, self.width - edge), max(1, self.height - edge)
+
+    def _inner_pixels(self):
+        """The room for the picture, in the screen's own pixels."""
+        edge = 2 * scaling.line(int(self._border))
+        _, _, width, height = scaling.box(self._rect())
         return max(1, width - edge), max(1, height - edge)
 
     def _showing(self):
         scaled = self._sizing in ("stretch", "zoom")
-        return self._picture, self._version, self._sizing, self._border, self._inner_size() if scaled else None
+        return self._picture, self._version, self._sizing, self._border, self._inner_pixels() if scaled else None
 
     def _show(self, draw_figure=True):
         if not self._ready:
@@ -157,7 +164,7 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         self._shown = self._showing()
         self._photo = None
         message = ""
-        size = self._inner_size() if self._sizing in ("stretch", "zoom") else None
+        size = self._inner_pixels() if self._sizing in ("stretch", "zoom") else None
         keep_shape = self._sizing == "zoom"
         if self._figure is not None and (draw_figure or self._drawing is None):  # drawn at its size, not scaled
             if not self.widget.winfo_viewable():
@@ -165,14 +172,17 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
             else:
                 if size and keep_shape:
                     size = pictures.fit(pictures.figure_size(self._figure), size)
-                self._drawing = pictures.from_figure(self._figure, size)
+                self._drawing = pictures.from_figure(self._figure, size, scaling.factor)
+                self._figure_size = pictures.figure_size(self._figure)
                 size = None
         if self._drawing is not None:
+            if size is None and self._figure is None:  # (a Figure is drawn at the screen's scale already)
+                size = tuple(map(scaling.px, self._drawing.size))
             self._photo = pictures.to_photo(self._drawing, size, keep_shape, master=self.widget)
         elif self._picture:
             try:
                 self._photo, self._natural = pictures.load(self.folder / self._picture, size, keep_shape,
-                                                           master=self.widget)
+                                                           master=self.widget, zoom=scaling.factor)
             except (OSError, tk.TclError) as e:
                 self._natural = None
                 message = f"Can't show {self._picture}"
@@ -183,9 +193,9 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
             if self.design:
                 message = "(no picture)"  # so it can be seen and clicked in the designer
         self.widget.configure(
-            image=self._photo or "", text=message, wraplength=max(1, self._rect()[2] - 4),
+            image=self._photo or "", text=message, wraplength=max(1, scaling.px(self.width) - 4),
             anchor="nw" if self._sizing in ("autosize", "normal") else "center",
-            relief="solid" if self._border else "flat", bd=int(self._border),
+            relief="solid" if self._border else "flat", bd=scaling.line(int(self._border)),
         )
         if self._sizing == "autosize":
             self._place()  # take the picture's size
@@ -204,6 +214,8 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
     def _surface(self):
         if self._draw is None:
             pictures.need_pillow("Drawing on an Image")
+            if self._figure is not None and self._drawing is not None and scaling.factor != 1:
+                self._drawing = pictures.from_figure(self._figure)  # (a pixel to a unit, as other pictures have)
             self._figure = None  # (a Figure drawn on: its pixels, as shown, from now on)
             if self._drawing is None:
                 if self._picture:
@@ -280,7 +292,8 @@ class Image(BackColor, Cursor, Tooltip, Anchored, Control):
         "n", "ne", "w", "center", "e", "sw", "s" or "se". font is like "Arial, 12, bold"."""
         _shapes.check_choice("anchor", anchor, _shapes.ANCHORS)
         draw = self._surface()
-        typeface = pictures.font(appearance.format_font(font) or None, self.widget.winfo_fpixels("1p"))
+        # (In the picture's pixels, not the screen's: the same picture whatever screen it's drawn on.)
+        typeface = pictures.font(appearance.format_font(font) or None, self.widget.winfo_fpixels("1p") / scaling.factor)
         draw.text((x, y), str(text), fill=pictures.rgba(color), font=typeface, anchor=_TEXT_ANCHORS[anchor])
         self._drawn()
 

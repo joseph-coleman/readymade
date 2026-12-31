@@ -15,7 +15,7 @@ import shutil
 from pathlib import Path
 from tkinter import colorchooser, filedialog, messagebox, ttk
 
-from readymade import appearance, codegen, dialogs, formfile, layout, menus, names
+from readymade import appearance, codegen, dialogs, formfile, layout, menus, names, pictures, scaling
 from readymade.controls import GRID_CELL, LOOK_CHOICES, REGISTRY, Event, shown_page, tab_numbers
 from readymade.form import FORM, FORM_EVENTS, SIZE_LIMITS, check_limits, check_name
 from readymade.ide import arrange, assist
@@ -53,6 +53,10 @@ def bring_in(folder, path, into="images"):
     if not target.exists():
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(path, target)
+    twice = pictures.sharper(path)  # (its @2x picture, for high-DPI screens, comes with it)
+    beside = target.with_name(f"{target.stem}@2x{target.suffix}")
+    if twice is not None and not beside.exists():
+        shutil.copy2(twice, beside)
     return target.relative_to(folder).as_posix()
 
 
@@ -757,7 +761,7 @@ class FormEditor(Editor):
             size = (self.design.width, self.design.height)
         else:
             inner = self.surface.controls[container].inner
-            size = (inner.winfo_width(), inner.winfo_height())
+            size = (round(scaling.units(inner.winfo_width())), round(scaling.units(inner.winfo_height())))
         self.set_geometries(arrange.center(self._rects(), size, axis))
 
     @_undoable

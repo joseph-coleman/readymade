@@ -43,19 +43,39 @@ def need_pillow(what):
             name="PIL")
 
 
-def load(path, size=None, keep_shape=False, master=None):
+def sharper(path):
+    """The picture twice as big kept beside path for high-DPI screens ("logo@2x.png" for
+    "logo.png"), or None."""
+    path = Path(path)
+    twice = path.with_name(f"{path.stem}@2x{path.suffix}")
+    return twice if path.suffix and twice.is_file() else None
+
+
+def load(path, size=None, keep_shape=False, master=None, zoom=1):
     """(Tk image, the picture's own size) for the picture at path, scaled to size (width,
-    height) if given; with keep_shape, scaled to fit inside size instead. Raises OSError if
-    it can't be read (with Pillow or without)."""
+    height) if given; with keep_shape, scaled to fit inside size instead. With no size,
+    zoom times its own size (from its @2x picture, if there is one: see sharper). Raises
+    OSError if it can't be read (with Pillow or without)."""
+    twice = sharper(path) if zoom > 1 else None
+    if twice is not None:
+        path = twice
+
+    def sizes(width, height):  # (its own size, and the one to show it at)
+        own = (max(1, round(width / 2)), max(1, round(height / 2))) if twice is not None else (width, height)
+        if size or (zoom == 1 and twice is None):
+            return own, size
+        return own, tuple(max(1, math.floor(n * zoom + 0.5)) for n in own)
+
     if have_pillow():
         with _PILImage.open(path) as picture:
             picture.load()
-            return to_photo(picture, size, keep_shape, master), picture.size
+            natural, size = sizes(*picture.size)
+            return to_photo(picture, size, keep_shape, master), natural
     try:
         photo = tk.PhotoImage(master=master, file=str(path))
     except tk.TclError as e:  # (Tk's own reading: the same error as Pillow's, for code to catch)
         raise (FileNotFoundError if not Path(path).exists() else OSError)(f"{path}: {e}") from None
-    natural = (photo.width(), photo.height())
+    natural, size = sizes(photo.width(), photo.height())
     if size:
         photo = _scale(photo, size, keep_shape)
     return photo, natural
@@ -115,14 +135,20 @@ def figure_size(figure):
     return int(figure.bbox.width), int(figure.bbox.height)
 
 
-def from_figure(figure, size=None):
+def from_figure(figure, size=None, zoom=1):
     """A Pillow image of a matplotlib Figure, drawn at size (width, height) in pixels if given
-    (the Figure takes that size, so its coordinates match the picture's), else at its own."""
+    (the Figure takes that size, so its coordinates match the picture's), else at its own. zoom
+    draws it with that many pixels for each of the Figure's, its lines and text as much bigger."""
     need_pillow("Showing a matplotlib Figure")  # (matplotlib needs Pillow too, so it's there)
     if size:
         # Drawn a whole number of pixels across, cut down from its size: the half makes it the one asked for.
-        figure.set_size_inches((size[0] + 0.5) / figure.dpi, (size[1] + 0.5) / figure.dpi)
+        dpi = figure.dpi * zoom
+        figure.set_size_inches((size[0] + 0.5) / dpi, (size[1] + 0.5) / dpi)
     buffer = io.BytesIO()
+    if zoom != 1:  # (a PNG says what size it came out)
+        figure.savefig(buffer, format="png", dpi=figure.dpi * zoom, pil_kwargs={"compress_level": 1})
+        with _PILImage.open(buffer) as picture:
+            return picture.convert("RGBA")
     figure.savefig(buffer, format="rgba", dpi=figure.dpi)  # (its pixels as they are: quicker than a PNG)
     return _PILImage.frombuffer("RGBA", figure_size(figure), buffer.getbuffer()).copy()
 

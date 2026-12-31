@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import font as tkfont
 
-from readymade import appearance, keys, layout
+from readymade import appearance, keys, layout, scaling
 from readymade.controls.traits import (GRID_CELL, LOOK_CHOICES, Aligned, Anchored, BackColor, Cursor, Flat, Font,
                                        ForeColor, Picture, TabIndex, TabStop, Tooltip, VAligned)
 
@@ -28,6 +28,11 @@ def _key(e):
     return keys.name(e.char, e.keysym, e.state)
 
 
+def _mouse(e):
+    """Where the mouse is in its widget."""
+    return scaling.whole(e.x), scaling.whole(e.y)
+
+
 def _inside(e):
     return 0 <= e.x < e.widget.winfo_width() and 0 <= e.y < e.widget.winfo_height()
 
@@ -36,13 +41,13 @@ def _inside(e):
 _BINDINGS = {
     "click": ("<ButtonRelease-1>", _inside, lambda e: ()),
     "dblclick": ("<Double-Button-1>", None, lambda e: ()),
-    "mousedown": ("<ButtonPress-1>", None, lambda e: (e.x, e.y)),
-    "mouseup": ("<ButtonRelease-1>", None, lambda e: (e.x, e.y)),
+    "mousedown": ("<ButtonPress-1>", None, _mouse),
+    "mouseup": ("<ButtonRelease-1>", None, _mouse),
     "gotfocus": ("<FocusIn>", None, lambda e: ()),
     "lostfocus": ("<FocusOut>", None, lambda e: ()),
     "keypress": ("<KeyPress>", None, lambda e: (_key(e),)),
-    "mousemove": ("<Motion>", None, lambda e: (e.x, e.y)),
-    "drag": ("<B1-Motion>", None, lambda e: (e.x, e.y)),
+    "mousemove": ("<Motion>", None, _mouse),
+    "drag": ("<B1-Motion>", None, _mouse),
 }
 _MOUSE_EVENTS = (Event("click"), Event("dblclick"), Event("mousedown", ("x", "y")), Event("mouseup", ("x", "y")))
 _FOCUS_EVENTS = (Event("gotfocus"), Event("lostfocus"))
@@ -71,7 +76,7 @@ def _geometry(attr, doc):
     index = ("left", "top", "width", "height").index(attr)
 
     def get(self):
-        return self._rect()[index]
+        return round(self._rect()[index])  # (following a container, it can have a fraction: see readymade.scaling)
 
     def set(self, value):
         grid = self._grid() if self._ready else None
@@ -95,7 +100,8 @@ def _geometry(attr, doc):
 class Control:
     """A control on a form. Every control has left, top, width and height (in pixels,
     within its container: the form or a Frame), enabled and visible. `widget` is
-    its Tk widget, for anything readymade doesn't cover."""
+    its Tk widget, for anything readymade doesn't cover. (On a high-DPI screen, readymade's
+    pixels are an ordinary screen's, 96 to the inch; the Tk widget's are the screen's own.)"""
 
     widget: tk.Widget
     _left: int
@@ -330,7 +336,8 @@ class Control:
                 bar["cursor"] = "sb_h_double_arrow" if across else "sb_v_double_arrow"
                 bar.bind("<B1-Motion>", self._drag_splitter)
         bar["background"] = self.widget.master.cget("background")
-        bar.place(x=rect[0], y=rect[1], width=rect[2], height=rect[3])
+        x, y, width, height = scaling.box(rect)
+        bar.place(x=x, y=y, width=width, height=height)
         bar.lift()
 
     def _drag_splitter(self, e):
@@ -344,7 +351,7 @@ class Control:
             start = self.widget.winfo_rooty()
             size = e.y_root - start if self._dock == "top" else start + self.widget.winfo_height() - e.y_root
             room = container.winfo_height()
-        size = max(SPLITTER, min(int(size), room - 2 * SPLITTER))
+        size = max(SPLITTER, min(scaling.whole(int(size)), scaling.whole(room) - 2 * SPLITTER))
         setattr(self, "width" if self._dock in ("left", "right") else "height", size)
 
     def _grid(self):
@@ -374,7 +381,7 @@ class Control:
     def follow_container(self, grown_across, grown_down):
         """Its container has grown (or shrunk, with negative numbers) since it was designed:
         move or stretch as its anchor says."""
-        self._grown = (int(grown_across), int(grown_down))
+        self._grown = (grown_across, grown_down)
         self._place()
 
     def _place(self):
@@ -382,7 +389,7 @@ class Control:
             return
         # The designer always shows invisible controls, as VB did.
         if self._visible or self.design:
-            left, top, width, height = self._rect()
+            left, top, width, height = scaling.box(self._rect())
             self.widget.place(x=left, y=top, width=width, height=height)
         else:
             self.widget.place_forget()
@@ -549,8 +556,8 @@ class _Tip:
         window = self.window = tk.Toplevel(control.widget)
         window.wm_overrideredirect(True)  # no title bar or border from the window manager
         tk.Label(window, text=text, background="#ffffe0", foreground="#000000", relief="solid", bd=1,
-                 padx=4, pady=2, justify="left", wraplength=320).pack()
-        window.wm_geometry(f"+{x + 12}+{y + 18}")
+                 padx=scaling.px(4), pady=scaling.px(2), justify="left", wraplength=scaling.px(320)).pack()
+        window.wm_geometry(f"+{x + scaling.px(12)}+{y + scaling.px(18)}")
 
     def hide(self):
         if self.job:
@@ -625,7 +632,7 @@ def arrange_docked(widget, width=None, height=None):
             docked.append(control)
         else:
             control._show_splitter(None)
-    rects = layout.dock(width, height, [(c._dock, (c._width, c._height), c._splitter_size()) for c in docked])
+    rects = layout.dock(scaling.units(width), scaling.units(height), [(c._dock, (c._width, c._height), c._splitter_size()) for c in docked])
     for control, rect in zip(docked, rects):
         if control._dock_rect != rect:
             control._dock_rect = rect
