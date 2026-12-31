@@ -3,7 +3,7 @@
 What's new in each version of [readymade](https://github.com/joseph-coleman/readymade), newest
 first. Each version's section here is also its notes on GitHub.
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-12-30)
 
 ### DataTables and SQLite
 
