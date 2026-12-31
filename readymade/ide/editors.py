@@ -666,6 +666,7 @@ class FormEditor(Editor):
         width, height = REGISTRY[type_name].default_size
         self.toolbox.reset()
         self.add_control(type_name, snap((self.design.width - width) / 2), snap((self.design.height - height) / 2))
+        self.surface.see(self.selected)
 
     @_undoable
     def delete_control(self, name):

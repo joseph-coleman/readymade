@@ -3,6 +3,11 @@
 What's new in each version of [readymade](https://github.com/joseph-coleman/readymade), newest
 first. Each version's section here is also its notes on GitHub.
 
+## 0.4.0 (unreleased)
+
+- The form designer scrolls when a form is bigger than the space for it: with its scrollbars, or
+  the mouse wheel (Shift for sideways).
+
 ## 0.3.0 (2026-12-30)
 
 ### DataTables and SQLite

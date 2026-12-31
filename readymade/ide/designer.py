@@ -13,6 +13,7 @@ controls it touches. Selected controls always share a container.
 from __future__ import annotations
 
 import tkinter as tk
+from tkinter import ttk
 
 from readymade import menus
 from readymade.controls import (GRID_CELL, create, grid_of, inner_for, page_at, repaint_inside, show_as_default,
@@ -23,6 +24,8 @@ from readymade.ide import options, tooltips
 GRID = 8
 HANDLE = 6
 SURROUND = "#808080"
+MARGIN = 16  # of the workspace, around the form
+WHEEL = 48  # pixels a notch of the mouse wheel scrolls
 _CONTROL_KEY = menus.primary_mask()  # Ctrl (⌘ on a Mac) in a Tk event's state, for Ctrl+click
 
 # Selection handles: (x fraction, y fraction) of the control -> cursor.
@@ -62,7 +65,18 @@ class DesignSurface(tk.Frame):
         self._badges = []
 
         self.window = tk.Frame(self, relief=tk.RAISED, bd=2)
-        self.window.place(x=16, y=16)
+        # A form bigger than the workspace scrolls: the window is placed further up or left.
+        self._offset = [0, 0]  # how far it's scrolled, across and down
+        self._resizing_form = False
+        self.bars = [ttk.Scrollbar(self, orient=way, command=lambda *args, i=i: self._bar_moved(i, *args))
+                     for i, way in enumerate((tk.HORIZONTAL, tk.VERTICAL))]
+        self.corner = ttk.Frame(self)  # where the two bars meet, over the form
+        self.window.place(x=MARGIN, y=MARGIN)
+        for widget in (self, self.window):
+            widget.bind("<Configure>", lambda e: self._fit_scrolling(), add="+")
+        self._wheel_tag = f"DesignWheel{id(self)}"
+        for sequence in ("<MouseWheel>", *(("<Button-4>", "<Button-5>") if self._windowingsystem == "x11" else ())):
+            self.bind_class(self._wheel_tag, sequence, self._wheel)
         self.title = tk.Label(self.window, anchor="w", bg="#000080", fg="white", padx=4)
         self.title.pack(fill=tk.X)
         # The form's menu bar, shown when it has one. Clicking an item opens its click handler, as in VB.
@@ -100,6 +114,93 @@ class DesignSurface(tk.Frame):
             self.handles[spot] = handle
         # The rubber band shown while drawing: four thin lines that stay above other controls.
         self.band = [tk.Frame(self.canvas, bg="black") for _ in range(4)]
+        self._wheels(self)
+
+    # ----- scrolling -----
+
+    def _view(self):
+        """(the size of what there is to see, the room to see it in, whether each bar shows),
+        each across and down."""
+        whole = [self.window.winfo_reqwidth() + 2 * MARGIN, self.window.winfo_reqheight() + 2 * MARGIN]
+        room = [self.winfo_width(), self.winfo_height()]
+        shown = [whole[0] > room[0], whole[1] > room[1]]
+        thick = [self.bars[0].winfo_reqheight(), self.bars[1].winfo_reqwidth()]
+        for i in (0, 1):  # (a bar takes room, which may call for the other)
+            if shown[1 - i] and whole[i] > room[i] - thick[1 - i]:
+                shown[i] = True
+        return whole, [room[i] - (thick[1 - i] if shown[1 - i] else 0) for i in (0, 1)], shown
+
+    def _fit_scrolling(self):
+        """Show the scrollbars the form needs, and keep it from being scrolled past its end."""
+        if self.winfo_width() <= 1:  # (not on the screen yet)
+            return
+        whole, room, shown = self._view()
+        for i, bar in enumerate(self.bars):
+            if not self._resizing_form:  # (or it would move from under the mouse)
+                self._offset[i] = max(0, min(self._offset[i], whole[i] - room[i]))
+            if not shown[i]:
+                bar.place_forget()
+                continue
+            bar.set(self._offset[i] / whole[i], min(1, (self._offset[i] + room[i]) / whole[i]))
+            if i == 0:
+                bar.place(x=0, rely=1, anchor="sw", width=room[0])
+            else:
+                bar.place(relx=1, y=0, anchor="ne", height=room[1])
+            bar.lift()
+        if all(shown):
+            self.corner.place(relx=1, rely=1, anchor="se", width=self.bars[1].winfo_reqwidth(),
+                              height=self.bars[0].winfo_reqheight())
+            self.corner.lift()
+        else:
+            self.corner.place_forget()
+        self.window.place(x=MARGIN - self._offset[0], y=MARGIN - self._offset[1])
+
+    def scroll(self, across=0, down=0):
+        """Scroll by so many pixels. True if there was anywhere to go."""
+        before = list(self._offset)
+        self._offset = [self._offset[0] + round(across), self._offset[1] + round(down)]
+        self._fit_scrolling()
+        return self._offset != before
+
+    def _bar_moved(self, i, action, amount, unit=None):
+        """A scrollbar's command: across (0) or down (1)."""
+        whole, room, _ = self._view()
+        if action == "moveto":
+            step = float(amount) * whole[i] - self._offset[i]
+        else:
+            step = int(amount) * (room[i] * 0.9 if unit == "pages" else WHEEL)
+        self.scroll(*((step, 0) if i == 0 else (0, step)))
+
+    def _wheels(self, widget):
+        """The mouse wheel over a widget (and those in it) scrolls the form, not the control."""
+        if self._wheel_tag not in widget.bindtags():
+            widget.bindtags((self._wheel_tag, *widget.bindtags()))
+        for child in widget.winfo_children():
+            self._wheels(child)
+
+    def _wheel(self, e):
+        if e.num in (4, 5):
+            notches = -1 if e.num == 4 else 1
+        else:  # (a notch is 120, but on a Mac 1 or so)
+            notches = -e.delta if self._windowingsystem == "aqua" else -e.delta / 120
+        if not self._drag and not self._grid_drag and not self._band and not self._lasso and not self._resizing_form:
+            self.scroll(**{"across" if e.state & 0x1 else "down": notches * WHEEL})  # (Shift: sideways)
+        return "break"
+
+    def see(self, name):
+        """Scroll a control into sight, if it isn't all there."""
+        control = self.controls.get(name)
+        if control is None or not self.winfo_viewable():
+            return
+        self.update_idletasks()
+        if not control.widget.winfo_viewable():
+            return
+        room, steps = self._view()[1], []
+        for start, size, view in ((control.widget.winfo_rootx() - self.winfo_rootx(), control.widget.winfo_width(), room[0]),
+                                  (control.widget.winfo_rooty() - self.winfo_rooty(), control.widget.winfo_height(), room[1])):
+            past = start + size + MARGIN - view
+            steps.append(start - MARGIN if start < 0 or size + 2 * MARGIN > view and past > 0 else max(past, 0))
+        self.scroll(*steps)
 
     # ----- building from the design -----
 
@@ -155,6 +256,7 @@ class DesignSurface(tk.Frame):
                 button["menu"] = dropdown
             else:
                 button.bind("<ButtonRelease-1>", lambda e, n=item["name"]: self.app.goto_handler(n, "click"))
+        self._wheels(self.menubar)
 
     def _menu_entry(self, item, menu, index, variable):
         if variable is None:
@@ -175,6 +277,7 @@ class DesignSurface(tk.Frame):
             widget.bind("<B1-Motion>", self._motion)
             widget.bind("<ButtonRelease-1>", self._release)
             widget.bind("<Double-Button-1>", lambda e, c=control: self._control_double(c))
+        self._wheels(control.widget)
         self.controls[control.name] = control
         _follow_size(spec, control)
         self._mark_default(control)
@@ -415,6 +518,8 @@ class DesignSurface(tk.Frame):
             self.app.nudge(dwidth=dx, dheight=dy)
         else:
             self.app.nudge(dx=dx, dy=dy)
+        if self.app.selection:
+            self.see(self.app.selection[-1])
         return "break"
 
     # ----- drawing new controls -----
@@ -587,6 +692,7 @@ class DesignSurface(tk.Frame):
     def _form_handle_press(self, e):
         design = self.app.design
         self._form_drag = (e.x_root, e.y_root, design.width, design.height)
+        self._resizing_form = True
 
     def _form_handle_motion(self, e):
         x0, y0, width, height = self._form_drag
@@ -596,7 +702,10 @@ class DesignSurface(tk.Frame):
         )
 
     def _form_handle_release(self, _):
+        self._resizing_form = False
         self.app.set_form_size(int(self.canvas.cget("width")), int(self.canvas.cget("height")))
+        self.update_idletasks()
+        self._fit_scrolling()  # (smaller: not left scrolled past its end)
 
 
 def _follow_size(spec, control):

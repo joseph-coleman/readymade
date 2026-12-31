@@ -385,7 +385,7 @@ class PropertiesPanel(ttk.Frame):
         ttk.Label(self, text="Properties").pack(anchor="w")
         self.objects = ttk.Combobox(self, state="readonly", width=24)
         self.objects.pack(fill=tk.X, pady=(2, 6))
-        self.objects.bind("<<ComboboxSelected>>", lambda e: self.app and self.app.select(self.objects.get()))
+        self.objects.bind("<<ComboboxSelected>>", lambda e: self.app and self._object_chosen(self.objects.get()))
         # The rows scroll when there are more than fit.
         body = ttk.Frame(self)
         body.pack(fill=tk.BOTH, expand=True)
@@ -455,6 +455,10 @@ class PropertiesPanel(ttk.Frame):
         self.refresh_objects()
         if editor is not None:
             self.show(editor.selected)
+
+    def _object_chosen(self, name):
+        self.app.select(name)
+        self.app.surface.see(name)
 
     def refresh_objects(self):
         self.objects["values"] = self.app.object_names() if self.app else []

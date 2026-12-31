@@ -1652,3 +1652,54 @@ def test_back_opens_a_closed_file_and_skips_one_thats_gone(app):
     assert app.current_editor().code.text.index("insert") == "2.0"
     app.navigation.forward()
     assert app.current_editor().name == "Form1"
+
+
+def test_a_form_bigger_than_the_designer_scrolls(app):
+    form, surface = app.form, app.form.surface
+    app.root.geometry("900x600")
+    form.set_form_size(320, 200)
+    app.root.update()
+    assert not any(bar.winfo_ismapped() for bar in surface.bars) and not surface.scroll(50, 50)
+
+    form.set_form_size(1600, 1200)
+    form.add_control("Button", 1480, 1120, 96, 28)
+    form.add_control("ListBox", 16, 16, 120, 80)
+    app.root.update()
+    assert all(bar.winfo_ismapped() for bar in surface.bars)
+    across, down = surface.bars
+    assert (across.get()[0], down.get()[0]) == (0, 0)
+    surface.canvas.event_generate("<ButtonPress-1>", x=600, y=600)  # (a click before: it mustn't leave the wheel stuck)
+    surface.canvas.event_generate("<ButtonRelease-1>", x=600, y=600)
+    wheel = ("<Button-5>", {}) if app.root.tk.call("tk", "windowingsystem") == "x11" else ("<MouseWheel>", {"delta": -120})
+    surface.controls["ListBox1"].design_widgets()[0].event_generate(wheel[0], **wheel[1])
+    app.root.update()
+    assert surface.window.winfo_y() < 16 and surface.window.winfo_x() == 16  # (the wheel, over a control)
+    surface._bar_moved(0, "moveto", "0.5")
+    app.root.update()
+    assert surface.window.winfo_x() < 0
+    assert across.get()[0] == pytest.approx(0.5, abs=0.2)
+    surface.scroll(9999, 9999)  # (no further than the form's end)
+    app.root.update()
+    assert across.get()[1] == down.get()[1] == pytest.approx(1)
+
+    button = surface.controls["Button1"].widget
+    app.properties._object_chosen("ListBox1")  # chosen in the Properties list: brought into sight
+    app.root.update()
+    box = surface.controls["ListBox1"].widget
+    assert box.winfo_rootx() >= surface.winfo_rootx() and box.winfo_rooty() >= surface.winfo_rooty()
+    app.properties._object_chosen("Button1")
+    app.root.update()
+    assert button.winfo_rootx() + button.winfo_width() <= down.winfo_rootx()
+    assert button.winfo_rooty() + button.winfo_height() <= across.winfo_rooty()
+
+    # Drawn while scrolled, a control goes where the mouse was, on the form.
+    canvas = surface.canvas
+    app.toolbox.buttons["Label"].invoke()
+    for sequence, x, y in (("<ButtonPress-1>", 1200, 1000), ("<B1-Motion>", 1296, 1024), ("<ButtonRelease-1>", 1296, 1024)):
+        canvas.event_generate(sequence, x=x, y=y, rootx=canvas.winfo_rootx() + x, rooty=canvas.winfo_rooty() + y)
+    label = form.design.control("Label1")
+    assert (label["left"], label["top"], label["width"], label["height"]) == (1200, 1000, 96, 24)
+
+    form.set_form_size(320, 200)  # small again: all there, not scrolled
+    app.root.update()
+    assert not any(bar.winfo_ismapped() for bar in surface.bars) and surface.window.winfo_x() == 16

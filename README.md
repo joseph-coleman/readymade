@@ -7,6 +7,99 @@ leave almost no time between having an idea and running the program.
 
 > Still early: readymade is a pre-alpha. It works, and it's changing quickly.
 
+![readymade's IDE, with a recipe book open in the designer](https://raw.githubusercontent.com/joseph-coleman/readymade/main/docs/images/ide.png)
+
+## Install and start
+
+readymade needs Python 3.11 or later, with Tkinter (Python's Windows and macOS
+installers include it; on Linux it may be a separate package, like `python3-tk`).
+
+```
+python -m pip install "readymade[ide]"
+readymade my-first-project
+```
+
+`readymade` opens the IDE, creating the project folder if it doesn't exist
+(`python -m readymade.ide my-first-project` does the same). The `ide` extra adds syntax coloring
+(Pygments), completion with Go to Definition (Jedi), and JPEG and other pictures in
+the designer (Pillow). The IDE works without them. A program that uses Pillow, to
+show those pictures or draw on them, needs it in its own project too
+(Project > Add Library), so that Make EXE includes it.
+
+Press F1 in the IDE for help on whatever you're working on.
+
+## Your first program
+
+A program that asks your name and says hello. Start with an empty project:
+
+```
+readymade hello
+```
+
+**1. Draw the form.** Double-click a control in the Toolbox to put it on the form, or click it
+and drag out its place. You need two Labels, a TextBox and a Button. Click each one on the form
+to select it, then change its `text` in the Properties panel:
+
+| Control | `text` |
+|---|---|
+| Label1 | What's your name? |
+| TextBox1 | *(empty)* |
+| Button1 | Say hello |
+| Label2 | *(empty)*: the greeting goes here, so make it wide |
+
+![The form in the designer, with its button selected](https://raw.githubusercontent.com/joseph-coleman/readymade/main/docs/images/designer.png)
+
+**2. Write the code.** Double-click the button. The code window opens with `Button1_click`
+written for you: it runs when the button is clicked. Fill it in. Each control is there by name,
+and the editor completes what you type:
+
+![Writing Button1_click, with the completion list open](https://raw.githubusercontent.com/joseph-coleman/readymade/main/docs/images/code.png)
+
+**3. Press F5.** Type a name and click the button.
+
+![The program running: it says Hello, Ada!](https://raw.githubusercontent.com/joseph-coleman/readymade/main/docs/images/running.png)
+
+That's the whole program. To give it to someone who doesn't have Python, use File > Make EXE.
+
+### What's in the files
+
+A form is two files, side by side. **Form1.py** is your code:
+
+```python
+from readymade import Form
+
+
+class Form1(Form):
+    def Button1_click(self):
+        name = self.TextBox1.text.strip() or "World"
+        self.Label2.text = f"Hello, {name}!"
+
+
+if __name__ == "__main__":
+    Form1.run()
+```
+
+**Form1.form** is the layout. The designer writes it, so you never have to, but it's plain JSON.
+(It saves every property. These are the ones that matter here.)
+
+```json
+{
+  "readymade_form": 1,
+  "name": "Form1",
+  "text": "Hello",
+  "width": 320,
+  "height": 128,
+  "controls": [
+    {"type": "Label", "name": "Label1", "text": "What's your name?", "left": 16, "top": 12, "width": 288, "height": 24},
+    {"type": "TextBox", "name": "TextBox1", "text": "", "left": 16, "top": 40, "width": 184, "height": 28},
+    {"type": "Button", "name": "Button1", "text": "Say hello", "left": 208, "top": 40, "width": 96, "height": 28},
+    {"type": "Label", "name": "Label2", "text": "", "left": 16, "top": 84, "width": 288, "height": 24}
+  ]
+}
+```
+
+The IDE isn't needed to run it: with both files in a folder, `python Form1.py` does.
+
 ## What it does
 
 - **A form designer.** Draw controls from the Toolbox (Label, TextBox, Button,
@@ -38,45 +131,6 @@ leave almost no time between having an idea and running the program.
   programs draw on pictures. An Image control can also show a matplotlib chart.
   A DataTable shows an SQLite database's table with no code (choose the file and the table in
   the Properties panel), and its rows go to a pandas DataFrame and back.
-
-```python
-from readymade import Form, msgbox
-
-
-class Form1(Form):
-    def Button1_click(self):
-        name = self.TextBox1.text.strip() or "World"
-        msgbox(f"Hello, {name}!")
-
-
-if __name__ == "__main__":
-    Form1.run()
-```
-
-## Install and start
-
-readymade needs Python 3.11 or later, with Tkinter (Python's Windows and macOS
-installers include it; on Linux it may be a separate package, like `python3-tk`).
-
-```
-python -m pip install "readymade[ide]"
-readymade my-first-project
-```
-
-or 
-
-```
-python -m readymade.ide
-```
-
-`readymade` opens the IDE, creating the project folder if it doesn't exist
-(`python -m readymade.ide` does the same). The `ide` extra adds syntax coloring
-(Pygments), completion with Go to Definition (Jedi), and JPEG and other pictures in
-the designer (Pillow). The IDE works without them. A program that uses Pillow, to
-show those pictures or draw on them, needs it in its own project too
-(Project > Add Library), so that Make EXE includes it.
-
-Press F1 in the IDE for help on whatever you're working on.
 
 ## Examples
 
