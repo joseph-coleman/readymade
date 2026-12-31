@@ -30,6 +30,11 @@ classifiers = [
 [project.optional-dependencies]
 ide = ["pygments>=2.15", "jedi>=0.19", "pillow>=10.1"]  # coloring, completion and Go to Definition, pictures in the designer; the IDE works without them
 
+[project.urls]
+Repository = "https://github.com/joseph-coleman/readymade"
+Changelog = "https://github.com/joseph-coleman/readymade/blob/main/CHANGELOG.md"
+Issues = "https://github.com/joseph-coleman/readymade/issues"
+
 [project.scripts]
 readymade = "readymade.ide.app:main"
 

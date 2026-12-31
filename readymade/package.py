@@ -143,12 +143,12 @@ def launcher_source(project, startup):
     icon = project.setting("icon")
     return (
         "# Made by readymade's Make EXE: starts the program. Changes here are overwritten.\n"
-        "from readymade.form import app_path, main_loop, set_app_icon, set_user_folder\n"
+        "from readymade.form import app_path, main_loop, set_user_folder, use_icon\n"
         f"set_user_folder({details(project)['name']!r})  # (first: user_path() may be used as a module's imported)\n"
         f"import {', '.join(names)}  # noqa: F401  (so PyInstaller bundles every form and module)\n"
         "from readymade import forms\n"
         "\n"
-        + (f"set_app_icon(app_path({icon!r}))\n" if icon else "")
+        + (f"use_icon(app_path({icon!r}))\n" if icon else "use_icon(None)\n")
         + f"forms.{startup}.show()\n"
         "main_loop()\n"
     )
@@ -156,6 +156,7 @@ def launcher_source(project, startup):
 
 # The format of a program file's own icon on each system (Linux programs have none).
 _ICON_FORMATS = {"win32": ".ico", "darwin": ".icns"}
+PLAIN_ICONS = Path(__file__).resolve().parent / "icons"  # for programs with none of their own
 
 
 def icon_needs_pillow(project, platform=sys.platform):
@@ -167,15 +168,17 @@ def icon_needs_pillow(project, platform=sys.platform):
 
 
 def program_icon(project, platform=sys.platform):
-    """The icon for the program file (PyInstaller's --icon), or None: the project's icon in
-    the system's own format. When the IDE has Pillow, a PNG or other picture is converted
+    """The icon for the program file (PyInstaller's --icon), or None on Linux: the project's
+    icon in the system's own format, or readymade's plain one if it has none. When the IDE has Pillow, a PNG or other picture is converted
     here, into the build folder; otherwise PyInstaller converts it, with Pillow in the
     project's environment. Raises OSError if the picture can't be read."""
     icon = project.setting("icon")
     native = _ICON_FORMATS.get(platform)
     source = project.folder / icon if icon else None
-    if source is None or native is None or not source.is_file():
+    if native is None:
         return None
+    if source is None or not source.is_file():
+        return PLAIN_ICONS / f"program{native}"
     if source.suffix.lower() == native or not pictures.have_pillow():
         return source
     target = build_folder(project) / "readymade" / f"icon{native}"
@@ -269,6 +272,7 @@ def pyinstaller_args(project, launcher, readymade_root, platform=sys.platform):
     for path, place in bundled_files(project)[0]:
         # Paths are absolute, as the spec lives in build/.
         args += ["--add-data", f"{path}{os.pathsep}{place}"]
+    args += ["--add-data", f"{PLAIN_ICONS}{os.pathsep}readymade/icons"]  # (for its windows)
     icon = program_icon(project, platform)
     if icon is not None:
         args += ["--icon", str(icon)]  # the program file's own icon

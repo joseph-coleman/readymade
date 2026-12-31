@@ -21,7 +21,7 @@ import tkinter as tk
 from pathlib import Path
 
 from readymade import debugger, forms, remote
-from readymade.form import app_root, main_loop, set_app_icon, set_app_path
+from readymade.form import app_root, main_loop, set_app_path, use_icon
 from readymade.project import Project
 from readymade.protocol import Cmd
 
@@ -66,8 +66,7 @@ def main(argv=None):
     sys.path.insert(0, str(project.folder))
     set_app_path(project.folder)
     icon = project.setting("icon")
-    if icon:
-        set_app_icon(project.folder / icon)
+    use_icon(project.folder / icon if icon else None)
     channel = None
     if args.debug:
         channel = remote.Channel(args.debug)

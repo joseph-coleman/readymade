@@ -238,7 +238,7 @@ def test_make_exe_uses_the_icon(tmp_path, monkeypatch):
     icon = write_png(project.folder / "images" / "icon.png", size=20)
     project.set_setting("icon", "images/icon.png")
     source = package.launcher_source(project, "Main")
-    assert "set_app_icon(app_path('images/icon.png'))\nforms.Main.show()" in source
+    assert "use_icon(app_path('images/icon.png'))\nforms.Main.show()" in source
     compile(source, "launcher", "exec")
     assert (icon, "images") in package.bundled_files(project)[0]  # for the windows' icon
     launcher = package.write_launcher(project, "Main")
@@ -260,7 +260,7 @@ def test_make_exe_uses_the_icon(tmp_path, monkeypatch):
     assert icon_arg("win32") == icon
     icon.unlink()
     assert package.bundled_files(project)[1] == ["icon: images/icon.png"]
-    assert icon_arg("win32") is None
+    assert icon_arg("win32") == package.PLAIN_ICONS / "program.ico"
 
 
 def test_an_icon_that_isnt_a_picture(tmp_path):
@@ -341,3 +341,63 @@ def test_a_closed_dialogs_tip_isnt_left_waiting(display):
     button.destroy()
     assert tooltips._Tip.job is None and not root.tk.call("after", "info")
     root.destroy()
+
+
+def test_a_program_without_an_icon_has_the_plain_one(tmp_path, monkeypatch):
+    monkeypatch.setattr(form_module, "_icon", None)
+    form_module.use_icon(None)
+    plain = form_module._icon
+    assert isinstance(plain, list) and plain[0].width() in (256, 512)
+    monkeypatch.setattr(form_module, "_icon", None)
+    form_module.use_icon(tmp_path / "missing.png")  # (one that can't be read: the plain one, not Tk's)
+    assert isinstance(form_module._icon, list)
+    form_module.set_app_icon(write_png(tmp_path / "icon.png"))
+    own = form_module._icon
+    form_module.use_icon(None)  # (the program's code chose one: it stays)
+    assert form_module._icon is own is not plain
+
+
+def test_make_exe_of_a_program_without_an_icon(tmp_path):
+    project = Project.create(tmp_path / "Shop", first_form="Main")
+    assert "use_icon(None)\nforms.Main.show()" in package.launcher_source(project, "Main")
+    launcher = package.write_launcher(project, "Main")
+    for platform, file in (("win32", "program.ico"), ("darwin", "program.icns"), ("linux", None)):
+        args = package.pyinstaller_args(project, launcher, "/opt/readymade", platform=platform)
+        assert f"{package.PLAIN_ICONS}{os.pathsep}readymade/icons" in args
+        assert (args[args.index("--icon") + 1] if "--icon" in args else None) == (
+            str(package.PLAIN_ICONS / file) if file else None)
+        assert file is None or (package.PLAIN_ICONS / file).is_file()
+
+
+def test_the_icon_row_in_the_project_tree(app, tmp_path, monkeypatch):
+    explorer = app.explorer
+    assert explorer.tree.item("icon", "text") == "Icon: (plain)"
+    assert explorer.menu_for("icon").entrycget("Remove Icon", "state") == "disabled"
+    assert "Make EXE" in explorer.tip_for("icon")
+    chosen = write_png(tmp_path / "Downloads" / "logo.png")
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(chosen))
+    explorer.tree.focus("icon")
+    explorer._open("design")  # (a double-click)
+    assert explorer.tree.item("icon", "text") == "Icon: images/logo.png"
+    assert explorer.menu_for("icon").entrycget("Remove Icon", "state") == "normal"
+
+
+def test_the_icon_in_the_make_exe_dialog(app, tmp_path, monkeypatch):
+    from readymade.ide.makeexe import MakeExeDialog
+
+    chosen = write_png(tmp_path / "Downloads" / "logo.png")
+    monkeypatch.setattr(filedialog, "askopenfilename", lambda **kw: str(chosen))
+    dialog = MakeExeDialog(app, on_make=lambda: None)
+    assert dialog.icon_said.cget("text") == "(plain)" and dialog.preview.cget("image")
+    dialog.choose_icon()
+    assert dialog.icon_said.cget("text") == "images/logo.png"
+    dialog.destroy()  # (canceled: as it was)
+    assert app.project.setting("icon") is None
+    dialog = MakeExeDialog(app, on_make=lambda: None)
+    dialog.choose_icon()
+    dialog.make()
+    assert app.project.setting("icon") == "images/logo.png"
+    dialog = MakeExeDialog(app, on_make=lambda: None)
+    dialog.remove.invoke()
+    dialog.make()
+    assert app.project.setting("icon") is None

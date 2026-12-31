@@ -26,7 +26,7 @@ from tkinter import filedialog, messagebox, ttk
 
 from readymade import events, formatting, menus
 from readymade.formfile import FormFileError
-from readymade.ide import PACKAGE_ROOT, assist, helptext, menubar, options
+from readymade.ide import PACKAGE_ROOT, appicon, assist, helptext, menubar, options
 from readymade.ide.debugcontrol import DebugControl
 from readymade.ide.dialog import ask_string
 from readymade.ide.debugging import DebugSession
@@ -766,6 +766,8 @@ def main(argv=None):
         help="a project folder (created if it doesn't exist), its pyproject.toml, or a .form file in it",
     )
     args = parser.parse_args(argv)
-    root = tk.Tk()
+    appicon.before_window()
+    root = tk.Tk(className="Readymade")  # (the name a Linux desktop groups its windows by)
+    appicon.show(root)
     App(root, args.project)
     root.mainloop()

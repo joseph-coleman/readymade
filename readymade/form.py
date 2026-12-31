@@ -139,6 +139,30 @@ _loaded: set[Form] = set()
 _icon = None  # the program's window icon (Tk forgets images nothing refers to)
 
 
+_ICONS = Path(__file__).resolve().parent / "icons"  # (made by tools/make_ide_icon.py)
+
+
+def _set_plain_icon():
+    """The icon of a program that has none of its own (unless its code set one already)."""
+    global _icon
+    if _icon is not None:
+        return
+    # (A Mac takes only the first picture, for its Dock; other systems choose by size.)
+    names = ["mac"] if sys.platform == "darwin" else ["256", "128", "64", "48", "40", "32", "24", "20", "16"]
+    try:
+        _icon = [tk.PhotoImage(master=app_root(), file=_ICONS / f"program-{name}.png") for name in names]
+        app_root().iconphoto(True, *_icon)
+    except tk.TclError:
+        _icon = None  # (Tk's own, then)
+
+
+def use_icon(path):
+    """The program's windows get its icon (a path), or readymade's plain one if it has none, or
+    it can't be read."""
+    if not path or not set_app_icon(path):
+        _set_plain_icon()
+
+
 def set_app_icon(path):
     """Use a picture as the icon of every window of the program, in its title bar and the
     taskbar: a PNG or GIF (with Pillow, also .ico and other formats). The IDE, `python
@@ -178,7 +202,7 @@ def app_root():
 
 def main_loop():
     """Run the program until the last loaded form closes."""
-    global _app
+    global _app, _icon
     if _loaded:
         events.collect_garbage_on(app_root())  # Tk objects must only be freed on this thread
         app_root().mainloop()
@@ -188,7 +212,7 @@ def main_loop():
             _app.destroy()
         except tk.TclError:
             pass
-        _app = None
+        _app = _icon = None
 
 
 class Form:
@@ -213,8 +237,7 @@ class Form:
     def run(cls, path=None):
         """Start a program with this form, e.g. from `python Form1.py`."""
         icon = _project_icon(Path(path).parent if path else Path(inspect.getfile(cls)).parent)
-        if icon:
-            set_app_icon(icon)
+        use_icon(icon)
         form = cls(path)
         forms.register(cls.__name__, form)
         form.show()

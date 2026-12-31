@@ -1,6 +1,8 @@
 # Pushing a version tag (git tag v0.0.2 && git push origin v0.0.2) builds readymade and
 # publishes it to PyPI. The version comes from the tag (hatch-vcs). Testing isn't done here:
 # run the tests yourself before tagging (on Linux: xvfb-run -a python -m pytest).
+# The GitHub release's notes are the version's section of CHANGELOG.md. Nothing is published
+# if it isn't there, or is still marked (unreleased); a release candidate's may be.
 # PyPI trusts this workflow through Trusted Publishing: on pypi.org, the readymade
 # project's Publishing settings name this repository, release.yml and the "pypi"
 # environment, so no API token is stored anywhere.
@@ -25,6 +27,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+      - name: Check CHANGELOG.md has the version's notes
+        run: python tools/release_notes.py "$GITHUB_REF_NAME"
       - run: python -m pip install build twine
       - run: python -m build
       - name: Check the version is the tag's
@@ -58,7 +62,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          fetch-depth: 0  # the history and tags, for the notes
+          fetch-depth: 0  # the tags, to find the release before this one
       - uses: actions/download-artifact@v4
         with:
           name: dist
@@ -70,14 +74,12 @@ jobs:
           tag="$GITHUB_REF_NAME"
           version="${tag#v}"
           prerelease='(a|b|rc|dev)[0-9]*$'
-          # The notes list the commits since the last full release (release candidates don't count).
+          # The changelog's section, then a link to every commit since the last full release.
           previous=$(git tag --list 'v*' --merged "$tag" --sort=-v:refname | grep -vx "$tag" | grep -vE "$prerelease" | head -n 1 || true)
           {
+            python3 tools/release_notes.py "$tag"
+            echo
             if [ -n "$previous" ]; then
-              echo "Changes since $previous:"
-              echo
-              git log --format='- %s' "$previous..$tag"
-              echo
               echo "All the changes: https://github.com/$GITHUB_REPOSITORY/compare/$previous...$tag"
               echo
             fi

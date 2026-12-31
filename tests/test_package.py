@@ -41,7 +41,8 @@ def test_pyinstaller_arguments(project, platform, kind, name):
     assert args[args.index("--distpath") + 1] == str(project.folder / "dist")
     assert [args[i + 1] for i, a in enumerate(args) if a == "--paths"] == [str(project.folder), "/opt/readymade"]
     data = [args[i + 1] for i, a in enumerate(args) if a == "--add-data"]
-    assert data == [f"{project.folder / f}{os.pathsep}." for f in ("Main.form", "Settings.form")]
+    assert data == [*(f"{project.folder / f}{os.pathsep}." for f in ("Main.form", "Settings.form")),
+                    f"{package.PLAIN_ICONS}{os.pathsep}readymade/icons"]  # (the icon of a program with none of its own)
     assert args[-1] == str(launcher)
     assert package.exe_path(project, platform=platform) == project.folder / "dist" / name
 

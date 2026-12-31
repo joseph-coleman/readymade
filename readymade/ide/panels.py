@@ -162,6 +162,9 @@ class ProjectExplorer(ttk.Frame):
         self.python_menu.add_command(label="Create Environment...", command=app.envs.ask_create_environment)
         self.python_menu.add_command(label="Choose Python Interpreter...", command=app.envs.choose_python)
         self.python_menu.add_command(label="Use Default Python", command=lambda: app.envs.set_python(None))
+        self.icon_menu = tk.Menu(self, tearoff=False)
+        self.icon_menu.add_command(label="Choose Icon...", command=app.files.choose_icon)
+        self.icon_menu.add_command(label="Remove Icon", command=lambda: app.files.set_icon(None))
         self.libraries_menu = tk.Menu(self, tearoff=False)
         self.libraries_menu.add_command(label="Add Library...", command=app.envs.add_library)
         self.libraries_menu.add_command(label="Remove Library...", command=self._remove)
@@ -176,7 +179,7 @@ class ProjectExplorer(ttk.Frame):
         self.files_menu.add_command(label="Rename...", command=self._rename)
         self.files_menu.add_separator()
         self.files_menu.add_command(label="Remove...", command=self._remove)
-        for menu in (self.menu, self.python_menu, self.libraries_menu, self.files_menu):
+        for menu in (self.menu, self.python_menu, self.icon_menu, self.libraries_menu, self.files_menu):
             menus.defer_commands(menu)  # or dialogs opened from them freeze on macOS
         self.tree.bind("<<TreeviewOpen>>", lambda e: self.fill_folder(self.tree.focus()))
         tooltips.dynamic(self.tree, lambda x, y: self.tip_for(self.tree.identify_row(y)))
@@ -190,6 +193,7 @@ class ProjectExplorer(ttk.Frame):
             return
         top = self.tree.insert("", tk.END, text=project.name, open=True)
         self.tree.insert(top, tk.END, iid="python", text=self.app.envs.python_label())
+        self.tree.insert(top, tk.END, iid="icon", text=f"Icon: {project.setting('icon') or '(plain)'}")
         startup = project.startup
         forms = self.tree.insert(top, tk.END, text="Forms", open=True)
         for name in project.forms():
@@ -219,6 +223,9 @@ class ProjectExplorer(ttk.Frame):
             python, where = app.envs.python()
             return (f"The Python that runs the program: {python or 'the one running readymade'}.\n"
                     "Double-click to choose another; right-click for the default again, or to create an environment (.venv) for the project.")
+        if row == "icon":
+            return ("The program's icon: on its windows, and its file once it's made with Make EXE.\n"
+                    "Double-click to choose a picture (a square .png, 256 pixels or more, is best); right-click to remove it.")
         if row == "libraries":
             return ("The libraries the program uses (pyproject.toml's dependencies), installed in its environment.\n"
                     "Double-click to add one; right-click one to remove it.")
@@ -268,6 +275,9 @@ class ProjectExplorer(ttk.Frame):
         if self.tree.focus() == "python":
             self.app.envs.choose_python()
             return "break"
+        if self.tree.focus() == "icon":
+            self.app.files.choose_icon()
+            return "break"
         if self.tree.focus() == "libraries":
             self.app.envs.add_library()
             return "break"
@@ -310,6 +320,9 @@ class ProjectExplorer(ttk.Frame):
         def enable(menu, label, on):
             menu.entryconfigure(label, state=tk.NORMAL if on else tk.DISABLED)
 
+        if row == "icon":
+            enable(self.icon_menu, "Remove Icon", bool(self.app.project.setting("icon")))
+            return self.icon_menu
         if row == "python":
             return self.python_menu
         if row == "files" or row.startswith("file:"):

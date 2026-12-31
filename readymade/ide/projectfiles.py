@@ -414,15 +414,24 @@ class ProjectFiles(Part):
     def choose_icon(self):
         """Project > Program Icon: choose the picture the program's windows, and the program
         Make EXE makes, show as their icon. One from outside the project is copied into images/."""
+        path = self.ask_icon(self.root)
+        if path:
+            self.set_icon(path)
+
+    def ask_icon(self, parent):
+        """Choose a picture for the program's icon (copied into the project, if it's from
+        elsewhere): its path, relative to the project folder, or None."""
         if self.project is None:
-            return
-        chosen = filedialog.askopenfilename(parent=self.root, title="Program Icon", initialdir=self.project.folder,
+            return None
+        chosen = filedialog.askopenfilename(parent=parent, title="Program Icon", initialdir=self.project.folder,
                                             filetypes=list(self.ICON_TYPES.items()))
-        if chosen:
-            try:
-                self.set_icon(bring_in(self.project.folder, Path(chosen)))
-            except OSError as e:
-                messagebox.showerror("Program Icon", f"Couldn't copy {chosen}: {e}", parent=self.root)
+        if not chosen:
+            return None
+        try:
+            return bring_in(self.project.folder, Path(chosen))
+        except OSError as e:
+            messagebox.showerror("Program Icon", f"Couldn't copy {chosen}: {e}", parent=parent)
+            return None
 
     def set_icon(self, path):
         """Set (or with None, remove) the project's icon: a path relative to the project folder."""
@@ -431,7 +440,7 @@ class ProjectFiles(Part):
         self.project.set_setting("icon", path)
         self.app.explorer_refresh()  # (a copy in images/ shows in the Files list)
         if path is None:
-            self.immediate.write("--- The program no longer has an icon of its own. ---\n")
+            self.immediate.write("--- The program has readymade's plain icon now, not one of its own. ---\n")
             return
         self.immediate.write(f"--- The program's icon is now {path}. ---\n")
         if Path(path).suffix.lower() not in (".png", ".gif"):

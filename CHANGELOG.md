@@ -1,0 +1,70 @@
+# Changes
+
+What's new in each version of [readymade](https://github.com/joseph-coleman/readymade), newest
+first. Each version's section here is also its notes on GitHub.
+
+## 0.3.0 (unreleased)
+
+### DataTables and SQLite
+
+- **Choose a database in the designer.** Set a DataTable's `dbfile` and `dbtable` in the
+  Properties panel: its columns are made from the table's, and its rows load when the program
+  runs, with no code. **From Database** in the Columns dialog adds columns the table has gained.
+- `dbmode` says how the database is used: `editable`, `readonly`, or `columns` (no rows). Make EXE
+  includes the database to suit, and an editable one is copied to each user's data folder.
+- `load_sql()` and `save_sql()` take `dbfile=` and `dbtable=`, and `load_sql()` takes `query=`. The
+  names they had before (`db`, `source`, `table`) still work.
+- `user_path()` says where a program can write its files, once it's made with Make EXE.
+  `sql_tables()` lists a database's tables.
+
+### More for DataTables
+
+- **pandas:** `to_pandas()`, `from_pandas()` and `update_pandas()` take a DataTable's rows to a
+  DataFrame and back.
+- **Number formats:** `{:,}`, `{:.1%}`, `${:,.2f}` and the like, for number and money columns.
+- Resting the mouse on a row that breaks a rule says what's wrong with it.
+- Much faster with many rows, in loading, sorting, and formulas that use only their own row.
+
+### The IDE
+
+- **Help beside the completion list:** what the chosen name is, and its arguments. Ctrl+Space
+  inside a call offers that call's arguments first.
+- **Back and Forward** after Go to Definition, or a jump from the Find, Problems or Breakpoints
+  tab: Alt+Left and Alt+Right, or ⌘[ and ⌘] on a Mac.
+- Code tabs close with their ×, a middle click, or a right click (Close Others too).
+- Choosing a project's Python offers the environments and Pythons found, not just any file.
+- An error inside a library pauses on your line that called it, not in the library's code.
+- The IDE has an icon of its own, sharp on high-DPI screens.
+- **Program icons** are easier to set: the Icon row in the Project tree, or in Make EXE's dialog.
+  A program without one has a plain readymade icon, the same when it's run and once it's made.
+
+### Also
+
+- An Image control shows a matplotlib chart: `self.Image1.picture = figure`.
+- New examples: **plot** (matplotlib), **sales** (pandas) and **viewer** (any SQLite database).
+- Fixed: closing a form just as a tooltip was about to show could break another form's timers.
+
+## 0.2.0 (2026-10-17)
+
+- **DataTable:** a table of typed columns, edited like a spreadsheet, with sorting, filtering,
+  formulas, rules, undo and CSV files. Code reaches its data with slices and conditions, much as
+  numpy does. Its columns are set in the designer's Columns dialog.
+- **SQLite:** `load_sql()` and `save_sql()` load a database table and save the changes back.
+- **Calendar**, **DatePicker** and **TimePicker** controls.
+- `add_control()` and `on()`: make controls, and attach event handlers, while a program runs.
+- Docked controls can have a splitter to resize them, and forms a smallest and largest size.
+
+## 0.1.0 (2026-10-12)
+
+- **A debugger:** breakpoints (with conditions, or log messages), stepping, Locals, watches and
+  the call stack. An error pauses the program on the line that failed.
+- **New controls:** TreeView, ListView, TabStrip, Grid, Slider, ScrollBar, UpDown and ProgressBar.
+- **Layout:** anchors, docking and Grids, for forms that resize well.
+- **Control arrays**, access keys, form keyboard events, and pictures on buttons and labels.
+- Linting (the Problems tab), a dark theme, and icons in the Toolbox.
+- Make EXE has a dialog for the program's name, version and details, and programs can have an icon.
+- Many fixes for macOS.
+
+## 0.0.1 (2026-10-06)
+
+- The first version: a form designer, a code window, and F5 to run.
