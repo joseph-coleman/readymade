@@ -281,3 +281,23 @@ def test_replacing_all_the_code_is_one_undo_step(code):
     code.replace_source("something else\n")
     code.text.edit_undo()
     assert code.get_source() == SOURCE
+
+
+def test_a_shortcut_with_a_bracket_isnt_typing_one(code):
+    """A Mac's ⌘[ (Back), with a name selected as Go to Definition leaves it."""
+    code.set_source("greeting = 1\n")
+    code.text.focus_force()
+    for keysym in ("bracketleft", "bracketright", "apostrophe"):
+        select(code, "1.0", "1.8")
+        code.update()
+        code.text.event_generate(menus.shortcut_sequence("Ctrl+[").replace("bracketleft", keysym))
+        code.update()
+        assert code.get_source() == "greeting = 1\n" and code.text.index("insert") == "1.8"
+
+
+def test_which_keys_type():
+    from readymade import keys
+
+    assert keys.types(0x1, "darwin") and keys.types(0x10, "darwin")  # Shift; Option, which types [ on some keyboards
+    assert not keys.types(0x8, "darwin") and not keys.types(0x4, "linux")
+    assert keys.types(0x20004, "win32") and not keys.types(0x4, "win32")  # AltGr; Ctrl

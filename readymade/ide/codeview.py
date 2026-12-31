@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import codegen, menus
+from readymade import codegen, keys, menus
 from readymade.appearance import CHECK_MARK, FANCY_GLYPHS
 from readymade.ide import highlight, options, tooltips
 from readymade.ide.panels import MONO
@@ -362,13 +362,13 @@ class CodeView(ttk.Frame):
                 pass
         self.text.bind("<BackSpace>", self._backspace)
         menus.bind_shortcut(self.text, "Ctrl+/", self.toggle_comment)  # (Text's own Ctrl+/ selects everything)
-        # Brackets and quotes close themselves.
+        # Brackets and quotes close themselves. (Tk runs these for shortcuts too: a Mac's ⌘[ is Back.)
         for keysym, opener in (("parenleft", "("), ("bracketleft", "["), ("braceleft", "{")):
-            self.text.bind(f"<KeyPress-{keysym}>", lambda e, o=opener: self._open(o))
+            self.text.bind(f"<KeyPress-{keysym}>", lambda e, o=opener: self._open(o) if keys.types(e.state) else None)
         for keysym, closer in (("parenright", ")"), ("bracketright", "]"), ("braceright", "}")):
-            self.text.bind(f"<KeyPress-{keysym}>", lambda e, c=closer: self._step_over(c))
+            self.text.bind(f"<KeyPress-{keysym}>", lambda e, c=closer: self._step_over(c) if keys.types(e.state) else None)
         for keysym, quote in (("quotedbl", '"'), ("apostrophe", "'")):
-            self.text.bind(f"<KeyPress-{keysym}>", lambda e, q=quote: self._quote(q))
+            self.text.bind(f"<KeyPress-{keysym}>", lambda e, q=quote: self._quote(q) if keys.types(e.state) else None)
         for sequence in ("<ButtonRelease-1>", "<Prior>", "<Next>"):  # the cursor went elsewhere
             self.text.bind(sequence, lambda e: self.text.tag_remove(_AUTO, "1.0", tk.END), add="+")
         # Completion (the IDE answers on_complete) and Go to Definition (on_goto).

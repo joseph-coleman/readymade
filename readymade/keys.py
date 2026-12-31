@@ -54,6 +54,12 @@ def _modifier_bits(platform):
     return {"Ctrl": 0x4, "Alt": 0x8, "Shift": 0x1}  # X11: Alt is Mod1 (AltGr is Mod5, so it types)
 
 
+def types(state, platform=sys.platform):
+    """Whether a key pressed with these modifiers (a Tk event's state) types its character,
+    rather than being a shortcut: Ctrl (Command on a Mac) or Alt held, but not AltGr."""
+    return _types({m for m, bit in _modifier_bits(platform).items() if state & bit}, platform)
+
+
 def name(char, keysym, state, platform=sys.platform):
     """The readymade name of a key press, from a Tk event's char, keysym and state."""
     held = {m for m, bit in _modifier_bits(platform).items() if state & bit}
