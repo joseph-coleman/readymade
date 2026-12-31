@@ -18,7 +18,7 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from readymade import menus, scaling
+from readymade import menus, scaling, wheel
 from readymade.controls import (GRID_CELL, create, grid_of, inner_for, page_at, repaint_inside, show_as_default,
                                 show_page, shown_page)
 from readymade.form import FORM
@@ -79,8 +79,7 @@ class DesignSurface(tk.Frame):
         for widget in (self, self.window):
             widget.bind("<Configure>", lambda e: self._fit_scrolling(), add="+")
         self._wheel_tag = f"DesignWheel{id(self)}"
-        for sequence in ("<MouseWheel>", *(("<Button-4>", "<Button-5>") if self._windowingsystem == "x11" and tk.TkVersion < 8.7 else ())):
-            self.bind_class(self._wheel_tag, sequence, self._wheel)
+        wheel.on_scroll(lambda sequence, function: self.bind_class(self._wheel_tag, sequence, function), self._wheeled, WHEEL)
         self.title = tk.Label(self.window, anchor="w", bg="#000080", fg="white", padx=scaling.px(4))
         self.title.pack(fill=tk.X)
         # The form's menu bar, shown when it has one. Clicking an item opens its click handler, as in VB.
@@ -182,14 +181,9 @@ class DesignSurface(tk.Frame):
         for child in widget.winfo_children():
             self._wheels(child)
 
-    def _wheel(self, e):
-        if e.num in (4, 5):
-            notches = -1 if e.num == 4 else 1
-        else:  # (a notch is 120, but on a Mac, before Tk 9, 1 or so)
-            notches = -e.delta if self._windowingsystem == "aqua" and tk.TkVersion < 8.7 else -e.delta / 120
+    def _wheeled(self, across, down):
         if not self._drag and not self._grid_drag and not self._band and not self._lasso and not self._resizing_form:
-            self.scroll(**{"across" if e.state & 0x1 else "down": notches * scaling.px(WHEEL)})  # (Shift: sideways)
-        return "break"
+            self.scroll(across, down)
 
     def see(self, name):
         """Scroll a control into sight, if it isn't all there."""

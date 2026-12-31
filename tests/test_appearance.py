@@ -193,8 +193,9 @@ def test_combo_and_list_boxes(make_form):
     assert ttk.Style(combo).lookup(style, "fieldbackground") == "#202020"
     assert str(combo["justify"]) == "right"
     popdown = combo.tk.call("ttk::combobox::PopdownWindow", combo) + ".f.l"
-    assert combo.tk.call(popdown, "cget", "-background") == "#202020"
-    assert "13" in str(combo.tk.call(popdown, "cget", "-font"))
+    if int(combo.tk.call("winfo", "exists", popdown)):  # (not on a Mac with Tk 9.1: the system's menu)
+        assert combo.tk.call(popdown, "cget", "-background") == "#202020"
+        assert "13" in str(combo.tk.call(popdown, "cget", "-font"))
     form.Combo1.backcolor = form.Combo1.forecolor = ""
     assert combo["style"] == "TCombobox"
     assert (form.List1.widget["background"], form.List1.widget["foreground"]) == ("#ffffe0", "#800000")
@@ -392,3 +393,12 @@ def test_properties_scroll_when_they_dont_fit(app):
     panel.clear()  # nothing to show (say, a module's tab): no scrollbar either
     app.root.update()
     assert not panel._bar.winfo_ismapped()
+
+
+def test_a_combobox_whose_list_is_the_systems_menu(make_form):
+    """As on a Mac with Tk 9.1: there's no list of Tk's to color, and that's fine."""
+    form = make_form(("ComboBox", "Combo1", None, {"items": ["a", "b"]}))
+    combo = form.Combo1.widget
+    combo.tk.call("destroy", combo.tk.call("ttk::combobox::PopdownWindow", combo) + ".f")
+    form.Combo1.backcolor, form.Combo1.font = "#202020", ", 13"
+    assert ttk.Style(combo).lookup(combo["style"], "fieldbackground") == "#202020"

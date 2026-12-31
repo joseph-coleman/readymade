@@ -60,7 +60,10 @@ def pytest_unconfigure(config):
 
 def _has_display():
     try:
-        tk.Tk().destroy()
+        root = tk.Tk()
+        root.withdraw()
+        root.update_idletasks()  # (without it, Tk 9.1 on a Mac crashes at the next window)
+        root.destroy()
         return True
     except tk.TclError:
         return False

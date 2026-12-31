@@ -14,7 +14,7 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import codegen, keys, menus
+from readymade import codegen, keys, menus, wheel
 from readymade.appearance import CHECK_MARK, FANCY_GLYPHS
 from readymade.ide import highlight, options, tooltips
 from readymade.ide.panels import MONO
@@ -389,7 +389,7 @@ class CodeView(ttk.Frame):
             self.text.bind(sequence, lambda e: self._show_numbers(), add="+")
         # While the program is paused, resting the mouse on a name shows its value (on_hover asks).
         self.text.bind("<Motion>", self._mouse_moved, add="+")
-        for sequence in ("<Leave>", "<KeyPress>", "<ButtonPress>", "<MouseWheel>", "<Button-4>", "<Button-5>"):
+        for sequence in ("<Leave>", "<KeyPress>", "<ButtonPress>", *wheel.SEQUENCES):
             self.text.bind(sequence, lambda e: self.hide_tip(), add="+")
 
     # ----- source -----

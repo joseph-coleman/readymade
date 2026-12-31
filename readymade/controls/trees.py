@@ -14,6 +14,23 @@ from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip, _TtkEnabled
 
 
+class NumberedTree(ttk.Treeview):
+    """A Treeview whose rows are named by numbers, "0" and up: a name is always a string. (Tk 9.1
+    can give it back as a number, and then row 0 looks like no row.)"""
+
+    def selection(self):
+        return tuple(map(str, super().selection()))
+
+    def get_children(self, item=None):
+        return tuple(map(str, super().get_children(item)))
+
+    def identify_row(self, y):
+        return str(super().identify_row(y))
+
+    def focus(self, item=None):
+        return str(super().focus(item))
+
+
 class _TreeLook:
     """Colors and font for a ttk Treeview, which takes them from a style: each colored one gets its own."""
 

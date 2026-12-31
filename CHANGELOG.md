@@ -17,6 +17,11 @@ first. Each version's section here is also its notes on GitHub.
 - With Tk 9 (which newer Pythons come with), the Properties panel is no longer empty, and forms
   with a Calendar load. Keys typed with Shift have the same names in `keydown` as in `keyup`, and
   typing a `.` in code offers completions.
+- On a Mac with Tk 9.1, forms with a ComboBox load (its list is the system's own menu there), and a
+  DataTable's first row can be chosen.
+- On a Mac with Tk 9, two fingers on the trackpad scroll the designer (sideways too), the Toolbox
+  and the Properties panel. Tk 9 also draws a font you've given a size a third bigger on a Mac than
+  Tk 8 did, as big as it is on Windows beside the rest of the form.
 - Choosing a picture from outside the project also brings its high-resolution one (`logo@2x.png`
   beside `logo.png`).
 

@@ -142,9 +142,12 @@ class ComboBox(_ListItems, BackColor, ForeColor, Font, Aligned, TabStop, Cursor,
         self._combo["justify"] = alignment
 
     def _list_option(self, option, value):
-        """Set an option of the drop-down list (a Tk widget readymade doesn't otherwise see)."""
+        """Set an option of the drop-down list (a Tk widget readymade doesn't otherwise see). On a
+        Mac with Tk 9.1 it's the system's own menu, which has its own look."""
         call = self._combo.tk.call
         path = call("ttk::combobox::PopdownWindow", self._combo) + ".f.l"
+        if not int(call("winfo", "exists", path)):
+            return
         key = (path, option)
         if key not in self._originals:
             self._originals[key] = call(path, "cget", f"-{option}")

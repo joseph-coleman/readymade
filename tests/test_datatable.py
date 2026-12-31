@@ -3,6 +3,7 @@
 import datetime
 import re
 import time
+import tkinter as tk
 from decimal import Decimal as D
 from tkinter import font as tkfont
 from tkinter import ttk
@@ -339,6 +340,8 @@ def test_a_choices_list_from_the_keyboard(make_form):
     table.rows = ROWS
     table._tree.focus_force()
     settle(form)
+    if call("tk", "windowingsystem") == "aqua" and tk.TkVersion >= 9.1:
+        pytest.skip("the list is the system's own menu, which a test can't type in")
 
     def in_list(keysym):
         call("event", "generate", f"{table._editor}.popdown.f.l", "<KeyPress>", "-keysym", keysym)
@@ -1667,3 +1670,22 @@ def test_a_tooltip_says_whats_wrong_with_a_row(make_form, monkeypatch):
     tree.event_generate("<Leave>")
     settle(form)
     assert _tip.window is None
+
+
+@pytest.mark.usefixtures("display")
+def test_rows_named_by_numbers(make_form, monkeypatch):
+    """Tk 9.1 can give a row's name back as a number: row 0 is still a row, and chosen."""
+    form = make_form()
+    table = form.Stock
+    table.rows = ROWS
+    table.current = (1, 1)
+    settle(form)
+    x, y, width, height = table._tree.bbox("0", "c1")
+    for name in ("selection", "get_children"):
+        monkeypatch.setattr(ttk.Treeview, name, lambda self, *args, usual=getattr(ttk.Treeview, name):
+                            tuple(int(i) if i.isdigit() else i for i in map(str, usual(self, *args))))
+    monkeypatch.setattr(ttk.Treeview, "identify_row", lambda self, y: 0)
+    table._click(SimpleNamespace(x=x + width // 2, y=y + height // 2, state=0))
+    assert table.current == (0, 1)
+    table._choose_row(0)
+    assert table._tree.selection() == ("0",)

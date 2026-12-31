@@ -15,6 +15,7 @@ import tkinter as tk
 from tkinter import ttk
 
 from readymade.controls.datatable import FORMATS, KINDS, ColumnKind
+from readymade.controls.trees import NumberedTree
 from readymade.ide import helptext
 from readymade.ide.dialog import Dialog
 from readymade.ide.tooltips import tip
@@ -104,7 +105,7 @@ class ColumnsEditor(Dialog):
         self._loading = False
 
         body = self.body
-        self.list = ttk.Treeview(body, columns=("name", "kind"), show="headings", selectmode="browse", height=14)
+        self.list = NumberedTree(body, columns=("name", "kind"), show="headings", selectmode="browse", height=14)
         self.list.heading("name", text="Column")
         self.list.heading("kind", text="Kind")
         self.list.column("name", width=px(150))

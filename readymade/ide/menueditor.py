@@ -13,6 +13,7 @@ from tkinter import messagebox, ttk
 
 from readymade import menus
 from readymade.form import check_name
+from readymade.controls.trees import NumberedTree
 from readymade.ide.dialog import Dialog
 from readymade.scaling import px
 
@@ -28,7 +29,7 @@ class MenuEditor(Dialog):
         self._loading = False
 
         body = self.body
-        self.tree = ttk.Treeview(body, columns=("shortcut",), show="tree", selectmode="browse", height=14)
+        self.tree = NumberedTree(body, columns=("shortcut",), show="tree", selectmode="browse", height=14)
         self.tree.column("#0", width=px(220))
         self.tree.column("shortcut", width=px(90))
         self.tree.grid(row=0, column=0, rowspan=2, sticky="nsew")

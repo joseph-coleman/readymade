@@ -40,13 +40,13 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import data as sql
-from readymade import frames, keys, numberformats, scaling
+from readymade import frames, keys, numberformats, scaling, wheel
 from readymade.appearance import CHECK_MARK, check_color
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, _tip, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
                                      read_date, read_datetime, read_time, show, to_date, to_datetime, to_time)
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
-from readymade.controls.trees import _TreeLook
+from readymade.controls.trees import NumberedTree, _TreeLook
 from readymade.formulas import outside as outside_of
 from readymade.data import DataError, Problem  # (the rules' errors: Tk-free, as ConflictError)
 from readymade.menus import primary_mask
@@ -1394,7 +1394,7 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         self._noted_enter = None  # the Tcl command that notes it
         self._noted_escape = None  # and the one for Esc in the list
         frame = tk.Frame(parent)
-        self._tree = ttk.Treeview(frame, show="headings", selectmode="extended", takefocus=1)
+        self._tree = NumberedTree(frame, show="headings", selectmode="extended", takefocus=1)
         look = "Preview." if self.design else ""
         bar = ttk.Scrollbar(frame, command=self._tree.yview, style=f"{look}Vertical.TScrollbar")
         across = ttk.Scrollbar(frame, orient="horizontal", command=self._tree.xview,
@@ -1424,7 +1424,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
             self._connect_tooltip()
             tree.bind("<Motion>", self._mouse_moved, add="+")
             tree.bind("<Leave>", lambda e: setattr(self, "_tip_row", None), add="+")
-            tree.bind("<MouseWheel>", lambda e: _tip.hide(), add="+")  # (another row's under the mouse now)
+            for sequence in wheel.SEQUENCES:
+                tree.bind(sequence, lambda e: _tip.hide(), add="+")  # (another row's under the mouse now)
         self._tree.bind("<Configure>", lambda e: (self._fit_columns(), self._follow()), add="+")
         self._tree.bind("<<TreeviewSelect>>", lambda e: self._follow(), add="+")  # (its color)
         return frame

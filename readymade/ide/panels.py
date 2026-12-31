@@ -8,7 +8,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from readymade import menus, scaling
+from readymade import menus, scaling, wheel
 from readymade.controls import REGISTRY
 from readymade.ide import options, tooltips
 from readymade.ide.dialog import Dialog
@@ -59,15 +59,13 @@ class Toolbox(ttk.Frame):
                 tags = button.bindtags()
                 button.bindtags((tags[0], tags[1], "ToolboxDrop", *tags[2:]))
                 button.bind("<Double-Button-1>", lambda e, v=value: setattr(self, "_pending_drop", v))
-            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                button.bind(sequence, self._wheel, add="+")
+            wheel.on_scroll(button.bind, self._wheeled)
             self.buttons[value] = button
         self._cell = max(b.winfo_reqwidth() for b in self.buttons.values()) + 2 * px(1)
         self._columns = 0
         self._scroller["width"] = 3 * self._cell  # three across, until the panel is made wider
         self._scroller.bind("<Configure>", lambda e: self._arrange())
-        for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-            self._scroller.bind(sequence, self._wheel)
+        wheel.on_scroll(self._scroller.bind, self._wheeled)
 
     def _icon(self, tool, theme=None):
         theme = theme or self._theme
@@ -96,10 +94,9 @@ class Toolbox(ttk.Frame):
             self._bar.pack_forget()
             self._scroller.yview_moveto(0)
 
-    def _wheel(self, e):
+    def _wheeled(self, _, down):
         if self._bar.winfo_ismapped():
-            self._scroller.yview_scroll(-1 if (e.num == 4 or e.delta > 0) else 1, "units")
-        return "break"
+            wheel.scroll_canvas(self._scroller, down)
 
     def apply_chrome(self, chrome):
         """Color the tool buttons (plain Tk widgets) for a theme, with its icons; None: the usual look."""
@@ -422,11 +419,9 @@ class PropertiesPanel(ttk.Frame):
             self._bar.pack_forget()
             self._scroller.yview_moveto(0)
 
-    def _wheel(self, e):
+    def _wheeled(self, _, down):
         if self._bar.winfo_ismapped():
-            step = -1 if (e.num == 4 or e.delta > 0) else 1
-            self._scroller.yview_scroll(step * 2, "units")
-        return "break"  # and a dropdown under the mouse keeps its value
+            wheel.scroll_canvas(self._scroller, down)
 
     def _see(self, widget):
         """Scroll so a row being edited (say, reached with Tab) is in view."""
@@ -444,8 +439,7 @@ class PropertiesPanel(ttk.Frame):
 
     def _connect_row(self, widget):
         for w in (widget, *widget.winfo_children()):
-            for sequence in ("<MouseWheel>", "<Button-4>", "<Button-5>"):
-                w.bind(sequence, self._wheel)
+            wheel.on_scroll(w.bind, self._wheeled, notch=80)  # (and a dropdown under the mouse keeps its value)
             w.bind("<FocusIn>", lambda e, row=widget: self._see(row), add="+")
 
     def attach(self, editor):
