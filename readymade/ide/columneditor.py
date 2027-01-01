@@ -171,8 +171,10 @@ class ColumnsEditor(Dialog):
             tip(self.from_database, "Add the columns its database table has and this list hasn't; these stay as they are")
         self.add_buttons(enter=False, help=lambda: helptext.dialog("columns"))
         self._show_list(0)
-        self._steady_size(over=app.root)
+        place = self._steady_size(over=app.root)
+        self.geometry(place)
         self.deiconify()
+        self.geometry(place)  # (again: a Mac shows it where the last one was)
         self._grab()
 
     def _grab(self):
@@ -187,7 +189,8 @@ class ColumnsEditor(Dialog):
     def _steady_size(self, over):
         """As big as the tallest and widest kind's settings need (time's, datetime's), so the
         dialog doesn't jump about as the kind changes (Tk sizes a window to what it holds);
-        placed over the middle of over (the IDE's window). Measured while it's hidden."""
+        placed over the middle of over (the IDE's window). Measured while it's hidden. Returns
+        its size and place, for geometry()."""
         at = self.chosen()
         kind = self.columns[at]["kind"] if at is not None else "text"
         width = height = 0
@@ -202,7 +205,7 @@ class ColumnsEditor(Dialog):
         self.minsize(width, height)
         x = over.winfo_x() + (over.winfo_width() - width) // 2  # (winfo_x: both windows' borders counted, on Windows)
         y = over.winfo_rooty() + (over.winfo_height() - height) // 3
-        self.geometry(f"{width}x{height}+{max(x, 0)}+{max(y, 0)}")
+        return f"{width}x{height}+{max(x, 0)}+{max(y, 0)}"
 
     # ----- the list -----
 

@@ -17,8 +17,11 @@ first. Each version's section here is also its notes on GitHub.
 - With Tk 9 (which newer Pythons come with), the Properties panel is no longer empty, and forms
   with a Calendar load. Keys typed with Shift have the same names in `keydown` as in `keyup`, and
   typing a `.` in code offers completions.
+- On a Mac, the Columns dialog opens over the IDE, not where it last was.
 - On a Mac with Tk 9.1, forms with a ComboBox load (its list is the system's own menu there), and a
   DataTable's first row can be chosen.
+- The Properties panel scrolls with the mouse anywhere in it, not only over its boxes, and a tooltip
+  no longer gets in the way.
 - On a Mac with Tk 9, two fingers on the trackpad scroll the designer (sideways too), the Toolbox
   and the Properties panel. Tk 9 also draws a font you've given a size a third bigger on a Mac than
   Tk 8 did, as big as it is on Windows beside the rest of the form.

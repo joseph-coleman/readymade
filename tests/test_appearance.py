@@ -4,6 +4,7 @@ designer's Properties panel, and the font dialog."""
 import tkinter as tk
 from tkinter import colorchooser, messagebox, ttk
 from tkinter import font as tkfont
+from types import SimpleNamespace
 
 import pytest
 
@@ -402,3 +403,20 @@ def test_a_combobox_whose_list_is_the_systems_menu(make_form):
     combo.tk.call("destroy", combo.tk.call("ttk::combobox::PopdownWindow", combo) + ".f")
     form.Combo1.backcolor, form.Combo1.font = "#202020", ", 13"
     assert ttk.Style(combo).lookup(combo["style"], "fieldbackground") == "#202020"
+
+
+def test_a_tall_comboboxs_whole_button_works(make_form):
+    """A Mac's with Tk 9.1 is drawn wider than the part that Tk listens to."""
+    form = make_form(("ComboBox", "Combo1", None, {"items": ["a", "b"], "width": 216, "height": 80}))
+    form.root.update()
+    combo, call = form.Combo1, form.root.tk.call
+    call("rename", "ttk::combobox::Post", "usual_post")
+    form.root.tk.eval("set posted 0; proc ttk::combobox::Post cb {incr ::posted}")
+    try:
+        pressed = [combo._button_pressed(SimpleNamespace(x=x, y=40)) for x in (100, 170, 214)]
+        assert pressed == [None, "break", None] and int(form.root.tk.eval("set posted")) == 1  # (214: Tk's own)
+        combo.enabled = False
+        assert combo._button_pressed(SimpleNamespace(x=170, y=40)) is None
+    finally:
+        call("rename", "ttk::combobox::Post", "")
+        call("rename", "usual_post", "ttk::combobox::Post")

@@ -3,6 +3,7 @@ import os
 import signal
 import shutil
 import subprocess
+import sys
 import tkinter as tk
 import traceback
 from tkinter import messagebox
@@ -70,6 +71,7 @@ def _has_display():
 
 
 HAS_DISPLAY = _has_display()
+NATIVE_LISTS = sys.platform == "darwin" and tk.TkVersion >= 9.1  # a ComboBox's list is the system's menu
 
 
 @pytest.fixture
@@ -93,8 +95,13 @@ def no_dialogs(monkeypatch):
 def no_popup_menus(monkeypatch):
     """A right-click menu is built but never shown: on Windows, tk_popup waits inside the
     system's menu loop until someone clicks, which would stop the tests there. (A test can
-    put its own tk_popup in, to see that a menu was asked for.)"""
+    put its own tk_popup in, to see that a menu was asked for.) On a Mac with Tk 9.1 a choice
+    cell's list is the system's menu too, and waits the same way."""
     monkeypatch.setattr(tk.Menu, "tk_popup", lambda menu, x, y, entry="": None)
+    if NATIVE_LISTS:
+        from readymade.controls.datatable import DataTable
+
+        monkeypatch.setattr(DataTable, "_post", lambda table, editor: None)
 
 
 @pytest.fixture(autouse=True)

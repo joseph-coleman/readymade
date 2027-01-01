@@ -95,6 +95,7 @@ class Toolbox(ttk.Frame):
             self._scroller.yview_moveto(0)
 
     def _wheeled(self, _, down):
+        tooltips.hide()  # (or it could end up under the mouse, and take the wheel)
         if self._bar.winfo_ismapped():
             wheel.scroll_canvas(self._scroller, down)
 
@@ -399,6 +400,8 @@ class PropertiesPanel(ttk.Frame):
         self.grid_frame.columnconfigure(1, weight=1)
         self._rows_window = self._scroller.create_window(0, 0, window=self.grid_frame, anchor="nw")
         self.grid_frame.bind("<Configure>", lambda e: self._fit_rows())
+        for between in (self._scroller, self.grid_frame):  # (the space beside the names; the rows: _connect_row)
+            wheel.on_scroll(between.bind, self._wheeled, notch=80)
         self._scroller.bind("<Configure>", lambda e: self._fit_rows())
 
     def apply_chrome(self, chrome):
@@ -420,6 +423,7 @@ class PropertiesPanel(ttk.Frame):
             self._scroller.yview_moveto(0)
 
     def _wheeled(self, _, down):
+        tooltips.hide()  # (or it could end up under the mouse, and take the wheel)
         if self._bar.winfo_ismapped():
             wheel.scroll_canvas(self._scroller, down)
 

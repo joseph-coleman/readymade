@@ -382,7 +382,7 @@ def test_the_cell_cursor_shows_on_a_chosen_row(make_form):
     settle(form)
     style = ttk.Style(table._tree)
     chosen_text = style.lookup("Treeview", "foreground", ("selected",))
-    highlight = style.lookup("Treeview", "background", ("selected",))
+    highlight = str(style.lookup("Treeview", "background", ("selected",)))
     assert table._lines[0].cget("background") == chosen_text  # (not blue on Windows' blue)
     table._tree.selection_set("0")
     settle(form)
@@ -1689,3 +1689,34 @@ def test_rows_named_by_numbers(make_form, monkeypatch):
     assert table.current == (0, 1)
     table._choose_row(0)
     assert table._tree.selection() == ("0",)
+
+
+_post = datatable_module.DataTable._post  # (the real one: conftest.py's does nothing on a Mac with Tk 9.1)
+
+
+@pytest.mark.usefixtures("display")
+@pytest.mark.parametrize("choice, when", [(None, ""), ("L", ""), ("L", "update")])  # (update: saved before the menu's gone)
+def test_a_choices_list_that_is_the_systems_menu(make_form, monkeypatch, choice, when):
+    """A Mac's, with Tk 9.1: when it closes with nothing chosen, the edit ends."""
+    form = make_form()
+    table, call = form.Stock, form.root.tk.call
+    table.rows = ROWS
+    before = table[0, "Size"]
+    monkeypatch.setattr(datatable_module.DataTable, "_post", lambda table, editor: None)
+    table.current = (0, "Size")
+    table._edit()
+    settle(form)
+    editor = table._editor
+    call("destroy", call("ttk::combobox::PopdownWindow", editor) + ".f")
+    call("rename", "ttk::combobox::Post", "usual_post")
+    form.root.tk.eval("proc ttk::combobox::Post cb {}" if choice is None else
+                      f"proc ttk::combobox::Post cb {{ $cb set {choice}; event generate $cb <<ComboboxSelected>> -when tail; {when} }}")
+    try:
+        _post(table, editor)
+        end = time.time() + 0.3
+        while time.time() < end:
+            form.root.update()
+    finally:
+        call("rename", "ttk::combobox::Post", "")
+        call("rename", "usual_post", "ttk::combobox::Post")
+    assert table._editor is None and table[0, "Size"] == (choice or before)

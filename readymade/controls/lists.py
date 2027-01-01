@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 from tkinter import ttk
 
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Aligned, Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
+
+# A Mac with Tk 9.1 draws a tall ComboBox's button wider than the part of it that works.
+_WIDE_BUTTON = sys.platform == "darwin" and tk.TkVersion >= 9.1
 
 
 class _ListItems:
@@ -58,7 +62,19 @@ class ComboBox(_ListItems, BackColor, ForeColor, Font, Aligned, TabStop, Cursor,
         self._editable = True
         self._enabled = True
         self._combo = ttk.Combobox(parent, textvariable=self._var)
+        if _WIDE_BUTTON and not self.design:
+            self._combo.bind("<ButtonPress-1>", self._button_pressed)
         return self._combo
+
+    def _button_pressed(self, e):
+        """The mouse on the part of a tall ComboBox's button that Tk leaves out."""
+        combo = self._combo
+        button = combo.winfo_height() * 0.67  # (as wide as it's drawn, measured)
+        if e.x < combo.winfo_width() - button or "textarea" not in str(combo.identify(e.x, e.y)) or not self._enabled:
+            return None  # (Tk's to do)
+        combo.focus_set()
+        combo.tk.call("ttk::combobox::Post", combo)
+        return "break"
 
     @property
     def text(self):

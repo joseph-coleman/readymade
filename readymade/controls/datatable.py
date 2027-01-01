@@ -3473,7 +3473,16 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         not have reached the new editor yet.)"""
         if editor is self._editor and editor.winfo_exists():
             editor.update_idletasks()
+            before, popdown = editor.get(), editor.tk.call("ttk::combobox::PopdownWindow", editor)
+            system_menu = not int(editor.tk.call("winfo", "exists", f"{popdown}.f.l"))  # (a Mac's, with Tk 9.1)
             editor.tk.call("ttk::combobox::Post", editor)
+            if system_menu:  # it's closed again by now, and maybe the editor too, if something was chosen
+                # If nothing was, the edit is over. (In a moment, as a choice may still be on its way.)
+                self._tree.after(100, lambda: self._menu_left(editor, before))
+
+    def _menu_left(self, editor, before):
+        if editor is self._editor and editor.get() == before:
+            self._cancel()
 
     def _edit_out_of_sight(self):
         """The cell being edited scrolled out of sight: the edit ends, kept if it fits, as when

@@ -34,17 +34,19 @@ def test_notches(monkeypatch):
 
 
 def test_a_trackpad_scrolls_the_ides_panels(tmp_path):
+    from readymade.ide import tooltips
     from readymade.ide.app import App
 
     root = tk.Tk()
     app = App(root, tmp_path / "Hello")
-    root.geometry("900x330")
     app.form.set_form_size(1500, 1200)
     root.update()
-    monkey = pytest.MonkeyPatch()
+    monkey, usual = pytest.MonkeyPatch(), wheel.SEQUENCES
     monkey.setattr(wheel, "SEQUENCES", ("<TouchpadScroll>",))
     try:
-        for panel in (app.toolbox, app.properties):
+        for panel, height in ((app.toolbox, 330), (app.properties, 480)):  # (too short for all of it, not for any)
+            root.geometry(f"900x{height}")
+            root.update()
             assert panel._bar.winfo_ismapped()
             bound = {}
             wheel.on_scroll(bound.__setitem__, panel._wheeled)
@@ -54,6 +56,15 @@ def test_a_trackpad_scrolls_the_ides_panels(tmp_path):
             bound["<TouchpadScroll>"](SimpleNamespace(delta=100))  # back, no further than the top
             root.update()
             assert panel._scroller.canvasy(0) == 0
+            turn = ("<Button-5>", {}) if "<Button-5>" in usual else ("<MouseWheel>", {"delta": -120})
+            if panel is app.properties:  # over the space beside the names, too
+                panel.grid_frame.event_generate(turn[0], x=1, y=1, **turn[1])
+                root.update()
+                assert panel._scroller.canvasy(0) > 0
+            tooltips._show(panel, "A tip")  # (out of the way once it scrolls)
+            assert tooltips._Tip.window is not None
+            panel._wheeled(0, 5)
+            assert tooltips._Tip.window is None
         surface = app.form.surface
         bound = {}
         wheel.on_scroll(bound.__setitem__, surface._wheeled)
