@@ -41,6 +41,11 @@ readymade = "readymade.ide.app:main"
 [dependency-groups]
 dev = ["pytest"]
 
+[tool.pytest.ini_options]
+# Not pytest's usual capture, which swaps the output files themselves: on Windows, Tk then fails
+# now and then to open a file ("couldn't read file ...: No error").
+addopts = "--capture=sys"
+
 [build-system]
 requires = ["hatchling>=1.27", "hatch-vcs"]  # 1.27: for the license fields above
 build-backend = "hatchling.build"

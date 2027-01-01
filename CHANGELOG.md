@@ -3,7 +3,7 @@
 What's new in each version of [readymade](https://github.com/joseph-coleman/readymade), newest
 first. Each version's section here is also its notes on GitHub.
 
-## 0.4.0 (unreleased)
+## 0.4.0 (2026-12-31)
 
 - **Sharp on high-DPI screens.** On Windows at 125%, 150% and up (and on Linux with Tk 9), the IDE
   and your programs are drawn at the screen's own resolution, not stretched and blurry. Forms keep
