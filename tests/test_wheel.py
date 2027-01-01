@@ -57,10 +57,10 @@ def test_a_trackpad_scrolls_the_ides_panels(tmp_path):
             root.update()
             assert panel._scroller.canvasy(0) == 0
             turn = ("<Button-5>", {}) if "<Button-5>" in usual else ("<MouseWheel>", {"delta": -120})
-            if panel is app.properties:  # over the space beside the names, too
-                panel.grid_frame.event_generate(turn[0], x=1, y=1, **turn[1])
-                root.update()
-                assert panel._scroller.canvasy(0) > 0
+            between = panel.grid_frame if panel is app.properties else panel._grid  # (not only over what's in it)
+            between.event_generate(turn[0], x=0, y=0, **turn[1])
+            root.update()
+            assert panel._scroller.canvasy(0) > 0
             tooltips._show(panel, "A tip")  # (out of the way once it scrolls)
             assert tooltips._Tip.window is not None
             panel._wheeled(0, 5)

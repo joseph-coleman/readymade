@@ -65,7 +65,8 @@ class Toolbox(ttk.Frame):
         self._columns = 0
         self._scroller["width"] = 3 * self._cell  # three across, until the panel is made wider
         self._scroller.bind("<Configure>", lambda e: self._arrange())
-        wheel.on_scroll(self._scroller.bind, self._wheeled)
+        for between in (self._scroller, self._grid):  # (the space between the buttons)
+            wheel.on_scroll(between.bind, self._wheeled)
 
     def _icon(self, tool, theme=None):
         theme = theme or self._theme
