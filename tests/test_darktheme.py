@@ -127,6 +127,12 @@ def test_chosen_colors_stay_and_can_be_read(program):
     assert color(form.Plain.widget, "foreground") == "#000000"
 
 
+def test_a_macs_buttons_keep_its_text_color(program, monkeypatch):
+    form = program("dark", ("Button", "Navy", None, {"backcolor": "#000080"}), ("Label", "Label1", None, {"backcolor": "#000080"}))
+    monkeypatch.setattr(sys, "platform", "darwin")  # which draws a button's background its own way
+    assert form.Navy._foreground() is None and form.Label1._foreground() == "#ffffff"
+
+
 @elsewhere
 def test_toggles_show_when_they_are_on(program):
     form = program("dark", ("CheckBox", "Button", None, {"appearance": "button"}),
@@ -159,7 +165,9 @@ def test_a_tables_rows(program):
 
 def test_a_macs_windows_are_told(monkeypatch):
     told = []
-    window = SimpleNamespace(tk=SimpleNamespace(call=lambda *words: told.append(words)))
+    made = []  # (until it's made, Tk 8.6 ignores what it's told, without an error)
+    window = SimpleNamespace(tk=SimpleNamespace(call=lambda *words: made and told.append(words)),
+                             update_idletasks=lambda: made.append(True))
     monkeypatch.setattr(sys, "platform", "darwin")
     try:
         for version, dark in ((8.6, True), (9.1, True), (9.1, False)):
@@ -167,6 +175,7 @@ def test_a_macs_windows_are_told(monkeypatch):
             monkeypatch.setattr(systemtheme, "is_dark", lambda root, dark=dark: dark)
             darktheme.start(None, "system")
             darktheme.window_made(window)
+            made.clear()
     finally:
         darktheme.stop()
     assert told == [("::tk::unsupported::MacWindowStyle", "appearance", window, "darkaqua"),

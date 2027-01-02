@@ -32,18 +32,26 @@ def _windows():
 
 
 def _mac(root):
+    """Tk says how macOS shows this program, which isn't always as the system is set: macOS keeps
+    some programs light (those made for a macOS from before it had a dark look). So ask both."""
     ask = ("winfo", "isdark", root) if tk.TkVersion >= 9.1 else ("::tk::unsupported::MacWindowStyle", "isdark", root)
     try:
-        return bool(root.tk.getboolean(root.tk.call(*ask)))
+        if root.tk.getboolean(root.tk.call(*ask)):
+            return True
     except tk.TclError:
-        return False
+        pass
+    return _answer("defaults", "read", "-g", "AppleInterfaceStyle") == "Dark"  # (there's no such setting when it's light)
 
 
 def _linux():
     """The desktop's color scheme, where it keeps one in GNOME's settings (as many desktops do)."""
+    return "prefer-dark" in _answer("gsettings", "get", "org.gnome.desktop.interface", "color-scheme")
+
+
+def _answer(*command):
+    """What a command prints; "" if it isn't there, fails or takes too long."""
     try:
-        answer = subprocess.run(["gsettings", "get", "org.gnome.desktop.interface", "color-scheme"],
-                                capture_output=True, text=True, timeout=1)
-    except (OSError, subprocess.SubprocessError):  # (no gsettings, or no answer)
-        return False
-    return answer.returncode == 0 and "prefer-dark" in answer.stdout
+        done = subprocess.run(command, capture_output=True, text=True, timeout=1)
+    except (OSError, subprocess.SubprocessError):
+        return ""
+    return done.stdout.strip() if done.returncode == 0 else ""

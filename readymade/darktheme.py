@@ -68,8 +68,9 @@ def stop():
 
 
 def window_made(window):
-    """A form's window has been made: its title bar (and on a Mac, all of it) goes with the look."""
+    """A program's window has been made: its title bar (and on a Mac, all of it) goes with the look."""
     if _mac_appearance:
+        window.update_idletasks()  # (it has to exist for macOS too: before that, Tk 8.6 and 9.0 ignore this)
         try:
             if tk.TkVersion >= 9.1:
                 window.tk.call("wm", "attributes", window, "-appearance", _mac_appearance)

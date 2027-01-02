@@ -43,15 +43,23 @@ def test_windows(monkeypatch, value, dark):
 
 @pytest.mark.parametrize("version, command", [(8.6, "::tk::unsupported::MacWindowStyle"), (9.0, "::tk::unsupported::MacWindowStyle"),
                                               (9.1, "winfo")])
-@pytest.mark.parametrize("answer, dark", [(1, True), (0, False), (None, False)])
-def test_mac(monkeypatch, version, command, answer, dark):
+@pytest.mark.parametrize("answer, setting, dark", [
+    (1, "", True), (0, "", False), (None, "", False), (None, "Dark\n", True),
+    (0, "Dark\n", True),  # a program macOS keeps light, on a dark Mac
+])
+def test_mac(monkeypatch, version, command, answer, setting, dark):
     def call(*words):
         assert words[:2] == (command, "isdark")
         if answer is None:
             raise tk.TclError("no such command")
         return answer
 
+    def run(words, **options):  # (an error when there's no such setting, as on a light Mac)
+        assert words[-1] == "AppleInterfaceStyle"
+        return subprocess.CompletedProcess(words, 0 if setting else 1, setting, "")
+
     monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(tk, "TkVersion", version)
     assert is_dark(SimpleNamespace(tk=SimpleNamespace(call=call, getboolean=bool))) is dark
 

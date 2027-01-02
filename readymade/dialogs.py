@@ -22,7 +22,7 @@ from tkinter import colorchooser, filedialog, messagebox, simpledialog, ttk
 from tkinter import font as tkfont
 from typing import Any
 
-from readymade import appearance
+from readymade import appearance, darktheme
 from readymade import form as _form
 
 BUTTONS = {
@@ -125,6 +125,7 @@ class FontChooser(tk.Toplevel):
         self.title(title)
         self.transient(parent.winfo_toplevel())
         self.resizable(False, False)
+        darktheme.window_made(self)
         self.result = None
         family, size, styles = appearance.parse_font(font)
         self.family = tk.StringVar(self, family or self.USUAL)

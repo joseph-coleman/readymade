@@ -6,6 +6,7 @@ own way; the rest are Tk's classic buttons, whose colors and fonts are their own
 
 from __future__ import annotations
 
+import sys
 import tkinter as tk
 import weakref
 from tkinter import font as tkfont
@@ -31,6 +32,12 @@ class _ToolLook:
 
     def _style_name(self):
         return f"readymade{id(self)}.{self._base_style()}"
+
+    def _chosen_background(self):
+        # (A Mac draws its buttons' backgrounds itself, whatever's chosen: so its own text color suits them.)
+        if sys.platform == "darwin" and (self._toolbutton or isinstance(self, Button)):
+            return ""
+        return super()._chosen_background()
 
     def _paint(self):
         if not self._toolbutton:
