@@ -6,7 +6,7 @@ from tkinter import ttk
 
 import pytest
 
-from readymade import codegen, dialogs, usersettings
+from readymade import codegen, dialogs, systemtheme, usersettings
 from readymade.ide import codeview, options, themes
 
 pytestmark = pytest.mark.usefixtures("display")
@@ -92,6 +92,8 @@ def test_dark_is_the_whole_ide_except_the_form(app):
     assert app.form.surface.cget("background") == chrome.workspace
     assert app.properties._scroller.cget("background") == chrome.window
     assert style.lookup("Note.TLabel", "foreground") == chrome.note
+    for menu in (app.explorer.icon_menu, app.watches_panel.menu, app.breakpoints_panel.menu):  # right-click menus
+        assert str(menu.cget("background")) == chrome.window
     # The form being designed keeps the program's look: its ComboBox is in the light preview style.
     combo = app.form.surface.controls["ComboBox1"].widget
     assert combo.cget("style") == "Preview.TCombobox"
@@ -112,6 +114,48 @@ def test_menus_colors_come_and_go(app):
     assert [str(m.cget("disabledforeground")) for m in (menu, submenu)] == [themes.DARK.chrome.disabled] * 2
     options.color_menus(menu, None)
     assert [str(m.cget("disabledforeground")) for m in (menu, submenu)] == usual
+
+
+def test_the_system_theme(app, monkeypatch):
+    def system(dark):  # the setting changes while another program has the focus, then the IDE gets it back
+        monkeypatch.setattr(systemtheme, "is_dark", lambda root: dark)
+        app.files._away = True
+        app.files.window_back()
+        app.root.update()
+        return app.form.code.text.cget("background"), app.root.cget("background")
+
+    monkeypatch.setattr(options, "_system_dark", False)  # (put back after the test)
+    light = app.form.code.text.cget("background"), app.root.cget("background")
+    dark = themes.DARK.background, themes.DARK.chrome.window
+    assert usersettings.get("theme") is None and light[0] == themes.LIGHT.background
+    assert system(dark=True) == dark
+    assert system(dark=False) == light
+
+    monkeypatch.setattr(systemtheme, "is_dark", lambda root: True)  # Tk says so itself, where it can
+    app.root.event_generate("<<AppearanceChanged>>")
+    app.root.update()
+    assert app.root.cget("background") == dark[1]
+
+    dialog = options.OptionsDialog(app)
+    assert dialog.theme.get() == "system"  # not "dark", though that's what shows
+    dialog.theme.set("light")
+    dialog.ok()
+    assert app.root.cget("background") == light[1]
+    assert system(dark=False) == system(dark=True) == light  # a theme chosen stays
+
+
+def test_starting_on_a_dark_system(tmp_path, monkeypatch):
+    from readymade.ide.app import App
+
+    monkeypatch.setattr(options, "_system_dark", False)
+    monkeypatch.setattr(systemtheme, "is_dark", lambda root: True)
+    root = tk.Tk()
+    try:
+        app = App(root, tmp_path / "Shop")
+        assert app.form.code.text.cget("background") == themes.DARK.background
+        app.runner.stop()
+    finally:
+        root.destroy()
 
 
 def test_cancel_changes_nothing(app):

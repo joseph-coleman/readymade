@@ -121,6 +121,7 @@ class App:
         self.bottom.add(self.help, text="Help")
         self.bottom.add(self.find_panel, text="Find")
         self.problems_changed()
+        options.check_system(self)  # (light or dark, for the System theme)
         options.apply(self)  # the font, indent and colors chosen in Tools > Options
         if root.tk.call("tk", "windowingsystem") == "aqua":  # a Mac's app menu has Preferences... (⌘,)
             root.createcommand("::tk::mac::ShowPreferences", self.show_options)
@@ -132,6 +133,8 @@ class App:
         # Back from another program: look for files changed outside the IDE.
         root.bind("<FocusOut>", lambda e: root.after_idle(self.files.window_left), add="+")
         root.bind("<FocusIn>", lambda e: self.files.window_back(), add="+")
+        # The system turned light or dark (said on a Mac, and on Windows from Tk 9.1; see also window_back).
+        root.bind("<<AppearanceChanged>>", lambda e: root.after_idle(options.follow_system, self), add="+")
 
     # ----- the project -----
 

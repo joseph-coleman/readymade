@@ -5,6 +5,10 @@ first. Each version's section here is also its notes on GitHub.
 
 ## 0.5.0 (unreleased)
 
+- **The IDE follows your computer's light or dark setting**, with the new System theme in Tools >
+  Options. It's the theme unless you've chosen one, so the IDE may turn dark with this version: choose
+  Light there to keep it light. A change of the setting shows when you come back to the IDE. (On Linux
+  it works where the desktop keeps the setting as GNOME does.)
 - On Windows with the Dark theme, menu items that can't be used are plainly dimmed, without a white
   shadow behind their text.
 

@@ -16,7 +16,7 @@ from readymade import project as project_module
 from readymade.controls import REGISTRY
 from readymade.form import FORM
 from readymade.formfile import FormFileError
-from readymade.ide import trash
+from readymade.ide import options, trash
 from readymade.ide.dialog import ask_string
 from readymade.ide.editors import FileEditor, FormEditor, ModuleEditor, bring_in
 from readymade.project import ProjectError
@@ -168,6 +168,7 @@ class ProjectFiles(Part):
         if self._away:
             self._away = False
             self.root.after_idle(self.check_outside_changes)
+            self.root.after_idle(options.follow_system, self.app)  # (light or dark may have changed too)
 
     def check_outside_changes(self):
         """The IDE came back to the front: notice files added, removed or changed outside it.
