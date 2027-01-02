@@ -36,6 +36,13 @@ The recipe list has `splitter` True: a bar along its inner edge that the user dr
 has `minwidth` 600 and `minheight` 400 (click the form itself and look in the Properties panel;
 `maxwidth`, `maxheight` and `resizable` are there too).
 
+## Light or dark
+
+The project's theme (Project > Program Theme) is Same as System, so the program is light or dark as
+the computer is set when it starts. That works because no control has a `backcolor` or `forecolor`
+of its own, and the toolbar's pictures are light with a dark outline, which
+shows on both, and on the highlight color a pressed button has on a Mac.
+
 ## The toolbar: flat buttons, toggles, and a control array
 
 **Try:** open the **Method** tab, then click **B** (bold) and the three alignment buttons.

@@ -3,6 +3,19 @@
 What's new in each version of [readymade](https://github.com/joseph-coleman/readymade), newest
 first. Each version's section here is also its notes on GitHub.
 
+## 0.5.0 (2027-01-01)
+
+- **The IDE follows your computer's light or dark theme**, with the new System theme in Tools >
+  Options. The IDE's theme is System unless you've chosen one.  A change of the setting shows 
+  when you come back to the IDE. (On Linux it works where the desktop keeps the setting as GNOME does.)
+- **Programs can be dark too**: Project > Program Theme makes a program light, dark, or follow 
+  the system setting. Colors you've chosen stay, with black or white text where you chose only the
+  background. The designer shows your forms in the program's look, whatever the IDE's own theme. 
+  Programs look as they did unless you choose one. (On Windows a dark program's  controls aren't 
+  drawn in Windows' own style, which can't be colored, and its menu bar stays white as a known issue.)
+- Various color quirks across themes and systems where tested and adjusted.  Some issues remain
+  as bugs within Tk itself.   
+
 ## 0.4.0 (2026-12-31)
 
 - **Sharp on high-DPI screens.** On Windows at 125%, 150% and up (and on Linux with Tk 9), the IDE

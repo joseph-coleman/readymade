@@ -235,7 +235,7 @@
       "accesskey": true,
       "alignment": "left",
       "anchor": "top left",
-      "backcolor": "#e8e8e8",
+      "backcolor": "",
       "cursor": "default",
       "dock": "bottom",
       "enabled": true,

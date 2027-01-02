@@ -184,10 +184,10 @@ def test_set_app_icon(tmp_path, capsys, monkeypatch):
 
 def test_project_icon_is_found_beside_the_form(tmp_path):
     project = Project.create(tmp_path / "Shop")
-    assert form_module._project_icon(project.folder) is None
+    assert form_module._project_settings(project.folder, "icon", "theme") == [None, None]
     project.set_setting("icon", "images/icon.png")
-    assert form_module._project_icon(project.folder) == project.folder / "images" / "icon.png"
-    assert form_module._project_icon(tmp_path) is None  # not a project
+    assert form_module._project_settings(project.folder, "icon", "theme") == ["images/icon.png", None]
+    assert form_module._project_settings(tmp_path, "icon") == [None]  # not a project
 
 
 def test_running_a_project_uses_its_icon(tmp_path):

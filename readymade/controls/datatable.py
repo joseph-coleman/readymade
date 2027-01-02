@@ -40,8 +40,8 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import data as sql
-from readymade import frames, keys, numberformats, scaling, wheel
-from readymade.appearance import CHECK_MARK, check_color
+from readymade import darktheme, frames, keys, numberformats, scaling, wheel
+from readymade.appearance import CHECK_MARK, check_color, lighter
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, _tip, register
 from readymade.controls.dates import (DATETIME_FORMAT, ISO, TIME_FORMAT, DropMonth, Dropped, DropTimes, _check_format,
                                      read_date, read_datetime, read_time, show, to_date, to_datetime, to_time)
@@ -61,7 +61,7 @@ FILL_ALL = 300  # rows: a table of up to so many has all their text in the Treev
 TIP_LINES = 10  # the most lines in a row's tooltip
 FILL_AROUND = 50  # and so many rows above and below those in sight, ready for a scroll
 UNDO_STEPS = 100  # how many of the user's changes Ctrl+Z can take back
-CURSOR_COLOR = "#2f6fd0"  # (the cell cursor, if the theme has no highlight color)
+CURSOR_COLOR = darktheme.ACCENT  # (the cell cursor, if the theme has no highlight color)
 _TRUE = {"true", "yes", "y", "1", "x", "on", "\u2713"}  # (and a check mark, as Windows and macOS show a tick)
 _FALSE = {"false", "no", "n", "0", "", "off"}
 _WHOLE = re.compile(r"^[+-]?\d+$")
@@ -2959,6 +2959,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
         """A row's tags: every other one shaded, unless it has a backcolor; its colors, if any."""
         _, back, fore = self._row_colors.get(id(row), (None, "", ""))
         tags = ["odd"] if i % 2 and not back else []
+        if back and not fore and self._dark is not None:
+            fore = darktheme.text_on(back)  # (a dark program's light text might not show on it)
         if back or fore:
             tag = f"color {back} {fore}"
             self._tree.tag_configure(tag, **{option: color for option, color in
@@ -3017,9 +3019,12 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     def _paint_rows(self):
         if not self._ready:
             return
-        bg = self._background() or "#ffffff"
+        dark = self._dark
+        bg = self._background() or (dark.field if dark else "#ffffff")
         channels = [int(bg[i:i + 2], 16) for i in (1, 3, 5)] if bg.startswith("#") else [255, 255, 255]
         shade = "#" + "".join(f"{round(c * 0.95):02x}" for c in channels)  # every other row a little darker
+        if dark and bg.startswith("#") and not darktheme.is_light(bg):
+            shade = lighter(bg, 0.05)  # (or lighter, in the dark)
         self._tree.tag_configure("odd", background=shade)
         self._tree.tag_configure("new", background=bg)
 
@@ -3060,6 +3065,8 @@ class DataTable(_TreeLook, BackColor, ForeColor, Font, TabStop, Cursor, Tooltip,
     def _cursor_color(self, chosen):
         """The cell cursor's color: the theme's highlight, as chosen rows have (so the system's
         accent color, where Tk follows it); on a chosen row, the chosen rows' text color."""
+        if self._dark is not None:
+            return "#ffffff" if chosen else CURSOR_COLOR  # (the dark theme's highlight is too dark for an outline)
         style = ttk.Style(self._tree)
         name = self._tree.cget("style") or "Treeview"
         if chosen:

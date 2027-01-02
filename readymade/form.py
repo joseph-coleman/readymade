@@ -26,7 +26,7 @@ import sys
 import tkinter as tk
 from pathlib import Path
 
-from readymade import appearance, data, events, formfile, forms, keys, menus, names, pictures, scaling
+from readymade import appearance, darktheme, data, events, formfile, forms, keys, menus, names, pictures, scaling
 from readymade.controls import (GRID_CELL, REGISTRY, ControlArray, Event, OptionButton, TabIndex, TabStop, WidgetText,
                                 control_of, create, focus_widget, inner_for, option_group, repaint_inside,
                                 show_as_default, tab_numbers)
@@ -178,18 +178,26 @@ def set_app_icon(path):
     return True
 
 
-def _project_icon(folder):
-    """The project icon of the project in folder, as a full path, or None."""
+def use_theme(name):
+    """The program's look, as its project chose it (Project > Program Theme): "system" for light or
+    dark as the computer is set, "dark", or None for the usual. Before any form loads."""
+    if name and name not in darktheme.CHOICES:
+        print(f"The project's theme is {name!r}; it can be {' or '.join(map(repr, darktheme.CHOICES))}", file=sys.stderr)
+        name = None
+    darktheme.start(app_root(), name or None)
+
+
+def _project_settings(folder, *keys):
+    """Settings of the project in folder (None for those it doesn't have, or if it isn't one)."""
     folder = Path(folder)
     if not (folder / "pyproject.toml").exists():
-        return None
+        return [None] * len(keys)
     from readymade.project import Project, ProjectError
 
     try:
-        icon = Project(folder).setting("icon")
+        return [Project(folder).setting(key) for key in keys]
     except ProjectError:  # e.g. Python 3.10, which can't read pyproject.toml
-        return None
-    return folder / icon if icon else None
+        return [None] * len(keys)
 
 
 def app_root():
@@ -215,6 +223,7 @@ def main_loop():
         except tk.TclError:
             pass
         _app = _icon = None
+        darktheme.stop()
 
 
 class Form:
@@ -238,8 +247,10 @@ class Form:
     @classmethod
     def run(cls, path=None):
         """Start a program with this form, e.g. from `python Form1.py`."""
-        icon = _project_icon(Path(path).parent if path else Path(inspect.getfile(cls)).parent)
-        use_icon(icon)
+        folder = Path(path).parent if path else Path(inspect.getfile(cls)).parent
+        theme, icon = _project_settings(folder, "theme", "icon")
+        use_theme(theme)
+        use_icon(folder / icon if icon else None)
         form = cls(path)
         forms.register(cls.__name__, form)
         form.show()
@@ -257,6 +268,7 @@ class Form:
         self.root = tk.Toplevel(self._master or app_root())
         self.root.withdraw()
         self.root.title(design.text)
+        darktheme.window_made(self.root)
         self._size = (design.width, design.height)
         self._resize()
         self._usual_background = self.root.cget("background")

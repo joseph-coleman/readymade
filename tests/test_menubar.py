@@ -6,8 +6,8 @@ import tkinter as tk
 
 import pytest
 
-from readymade import menus
-from readymade.ide import menubar
+from readymade import menus, usersettings
+from readymade.ide import menubar, options, themes
 
 
 @pytest.fixture
@@ -112,5 +112,60 @@ def test_checks_show_their_state(tmp_path):
         format_menu.tk.eval(format_menu.cget("postcommand"))
         assert root.getvar(variable) in (0, False, "0")
     finally:
+        app.runner.stop()
+        root.destroy()
+
+
+@pytest.mark.usefixtures("display")
+def test_dark_on_windows_dims_rather_than_disables(tmp_path, monkeypatch):
+    """Tk on Windows draws a white shadow behind disabled entries, so in Dark they only look disabled."""
+    from readymade.ide.app import App
+
+    root = tk.Tk()
+    app = App(root, tmp_path / "Shop")
+    try:
+        bar = root.nametowidget(root["menu"])
+        by_label = {bar.entrycget(i, "label"): bar.nametowidget(bar.entrycget(i, "menu"))
+                    for i in range(bar.index("end") + 1) if bar.type(i) == "cascade"}
+        format_menu, edit = by_label["Format"], by_label["Edit"]
+        align = format_menu.nametowidget(format_menu.entrycget("Align", "menu"))
+        usual = align.cget("background")
+        chrome = themes.DARK.chrome
+
+        def opened(menu, label, *keys):
+            menu.tk.eval(menu.cget("postcommand"))
+            return [str(menu.entrycget(label, key)) for key in keys]
+
+        look = ("state", "foreground", "activeforeground", "activebackground")
+        dimmed = ["normal", chrome.disabled, chrome.disabled, chrome.window]
+        app.form.show_design()
+        usersettings.set("theme", "dark")
+        options.apply(app)
+        assert opened(format_menu, "Align", *look) == ["disabled", "", "", ""]  # (not on Windows)
+
+        monkeypatch.setattr(menubar.sys, "platform", "win32")
+        assert opened(format_menu, "Align", *look, "menu") == [*dimmed, ""]
+        assert opened(edit, "Cut", *look) == dimmed
+        done = []
+        monkeypatch.setattr(app, "edit", done.append)
+        edit.invoke("Cut")
+        root.update()
+        assert done == []  # dimmed: nothing happens
+
+        usersettings.set("theme", "light")
+        options.apply(app)
+        assert align.cget("background") == usual  # colored though it was taken off
+        assert opened(format_menu, "Align", *look, "menu") == ["disabled", "", "", "", str(align)]
+
+        usersettings.set("theme", "dark")
+        options.apply(app)
+        app.form.add_control("Button", 8, 8)
+        assert opened(format_menu, "Align", *look, "menu") == ["normal", "", "", "", str(align)]
+        opened(edit, "Cut")
+        edit.invoke("Cut")
+        root.update()
+        assert done == ["cut"]
+    finally:
+        monkeypatch.undo()
         app.runner.stop()
         root.destroy()

@@ -16,7 +16,7 @@ from readymade import project as project_module
 from readymade.controls import REGISTRY
 from readymade.form import FORM
 from readymade.formfile import FormFileError
-from readymade.ide import trash
+from readymade.ide import options, trash
 from readymade.ide.dialog import ask_string
 from readymade.ide.editors import FileEditor, FormEditor, ModuleEditor, bring_in
 from readymade.project import ProjectError
@@ -168,6 +168,7 @@ class ProjectFiles(Part):
         if self._away:
             self._away = False
             self.root.after_idle(self.check_outside_changes)
+            self.root.after_idle(options.follow_system, self.app)  # (light or dark may have changed too)
 
     def check_outside_changes(self):
         """The IDE came back to the front: notice files added, removed or changed outside it.
@@ -446,6 +447,17 @@ class ProjectFiles(Part):
         if Path(path).suffix.lower() not in (".png", ".gif"):
             self.immediate.write("(A .png works everywhere; other formats need the Pillow library in the project "
                                  "for the windows' icon.)\n")
+
+    def set_theme(self, theme):
+        """Project > Program Theme: how the program looks: "system", "dark" or None (the usual)."""
+        if self.project is None:
+            return
+        self.project.set_setting("theme", theme)
+        options.show_forms(self.app)
+        says = {"system": "light or dark, as the computer it runs on is set when it starts", "dark": "dark"}
+        self.immediate.write(f"--- The program's look is now {says.get(theme, 'the usual one')}. ---\n")
+        if theme:
+            self.immediate.write("(The designer shows it too. Colors you've chosen stay.)\n")
 
 
 def is_text(path, size=8192):

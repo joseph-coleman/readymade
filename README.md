@@ -128,6 +128,7 @@ The IDE isn't needed to run it: with both files in a folder, `python Form1.py` d
 - **Projects.** A project has a `pyproject.toml`, its own virtual environment and
   libraries (Project > Add Library), linting and formatting with the tools you choose,
   and Make EXE (via PyInstaller), which turns it into a program that runs without Python.
+- Light and dark: the IDE follows your computer's setting, and so can your programs (Project > Program Theme).
 - **The toolkit is Tkinter**, which comes with Python, so programs need nothing else
   installed. Pillow, if you add it to a project, opens more picture formats and lets
   programs draw on pictures. An Image control can also show a matplotlib chart.

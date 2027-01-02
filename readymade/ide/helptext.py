@@ -324,7 +324,8 @@ def dialog(name, platform=sys.platform):
         ]),
         "options": ("Options", "yours, for all your projects", [
             "Code font and Indent: how the code looks, and how many spaces Tab puts in.",
-            "Theme: Light, or Dark throughout the IDE. The forms keep their own colors.",
+            "Theme: Light, or Dark throughout the IDE; System is whichever your computer is set to. The",
+            "forms keep their own colors.",
             "",
             "Break on errors in event handlers: when an event handler fails, the program pauses",
             "at the line that failed, with its variables in Locals, instead of just printing the",
@@ -472,7 +473,7 @@ def home(platform=sys.platform):
         f"  {keys('Ctrl+F')} finds, {keys('Ctrl+Alt+F' if mac else 'Ctrl+H')} replaces ({keys('Ctrl+G' if mac else 'F3')} for the next);"
         f" {keys('Ctrl+Shift+F')} finds in every file.",
         f"  {keys('Shift+Alt+F')} formats the code (choose a formatter in Project > Formatting).",
-        f"  {'Preferences' if mac else 'Tools > Options'}: the code font, indent width and a dark theme.",
+        f"  {'Preferences' if mac else 'Tools > Options'}: the code font, indent width and theme (light, dark or the system's).",
         "",
         "Running",
         "  F5 runs the program. The Immediate window runs Python inside it while it runs;",
@@ -480,6 +481,8 @@ def home(platform=sys.platform):
         "  File > Make EXE packages the program to run without Python: its name, version and",
         "  details, one file or one folder, with the license notices of what it carries.",
         "  The Icon row in the Project tree gives it, and its windows, an icon (or Project > Program Icon).",
+        "  Project > Program Theme makes it dark, or light or dark as the computer it runs on is set. The designer shows it.",
+        "  Pictures keep their colors, so give icons a light shape with a dark outline: it shows on light, dark and highlights.",
         "",
         "The project",
         "  The Project Explorer: double-click to open. Right-click for new files and folders, to",

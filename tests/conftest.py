@@ -111,6 +111,15 @@ def own_settings(monkeypatch, tmp_path_factory):
 
 
 @pytest.fixture(autouse=True)
+def light_system(monkeypatch):
+    """Tests see a light system, whatever this computer's setting is."""
+    from readymade import systemtheme
+
+    monkeypatch.setattr(systemtheme, "is_dark", lambda root: False)
+    monkeypatch.setattr(systemtheme, "mac_shows_dark", lambda root: False)
+
+
+@pytest.fixture(autouse=True)
 def own_trash(request, monkeypatch, tmp_path_factory):
     """Files removed in tests go to a trash of their own, never the real Trash or Recycle Bin.
     (test_trash.py tries the Linux trash itself, in a temporary folder.)"""

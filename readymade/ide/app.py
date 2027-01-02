@@ -24,7 +24,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from readymade import events, formatting, menus, scaling
+from readymade import darktheme, events, formatting, menus, scaling
 from readymade.formfile import FormFileError
 from readymade.ide import PACKAGE_ROOT, appicon, assist, helptext, menubar, options
 from readymade.ide.debugcontrol import DebugControl
@@ -75,7 +75,7 @@ class App:
         px = scaling.px
         root.geometry(f"{min(px(1180), root.winfo_screenwidth())}x{min(px(740), root.winfo_screenheight() - px(60))}")
         if "clam" in ttk.Style(root).theme_names():
-            options.use_clam(root)
+            darktheme.use_clam(root)
         self.light_theme = ttk.Style(root).theme_use()  # the Light option's look; Dark is its own theme (options.py)
         menubar.build(self)  # the menus and their shortcuts (menubar.py)
 
@@ -121,6 +121,7 @@ class App:
         self.bottom.add(self.help, text="Help")
         self.bottom.add(self.find_panel, text="Find")
         self.problems_changed()
+        options.check_system(self)  # (light or dark, for the System theme)
         options.apply(self)  # the font, indent and colors chosen in Tools > Options
         if root.tk.call("tk", "windowingsystem") == "aqua":  # a Mac's app menu has Preferences... (⌘,)
             root.createcommand("::tk::mac::ShowPreferences", self.show_options)
@@ -132,6 +133,8 @@ class App:
         # Back from another program: look for files changed outside the IDE.
         root.bind("<FocusOut>", lambda e: root.after_idle(self.files.window_left), add="+")
         root.bind("<FocusIn>", lambda e: self.files.window_back(), add="+")
+        # The system turned light or dark (said on a Mac, and on Windows from Tk 9.1; see also window_back).
+        root.bind("<<AppearanceChanged>>", lambda e: root.after_idle(options.follow_system, self), add="+")
 
     # ----- the project -----
 
@@ -151,6 +154,7 @@ class App:
         if not self._close_all():
             return False
         self.project = project
+        options.show_forms(self)
         self.navigation.forget()
         self.explorer_refresh()
         form = path.stem if path.suffix == ".form" else project.startup
