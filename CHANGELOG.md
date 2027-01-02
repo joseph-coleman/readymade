@@ -11,9 +11,9 @@ first. Each version's section here is also its notes on GitHub.
   it works where the desktop keeps the setting as GNOME does.)
 - **Programs can be dark too**: Project > Program Theme makes a program dark, or light or dark as
   the computer it runs on is set when it starts. Colors you've chosen stay, with black or white text
-  where you chose only the background. Programs look as they did unless you choose one. (On Windows a
-  dark program's controls aren't drawn in Windows' own style, which can't be colored, and its menu
-  bar stays white.)
+  where you chose only the background. The designer shows your forms in the program's look, whatever
+  the IDE's own theme. Programs look as they did unless you choose one. (On Windows a dark program's
+  controls aren't drawn in Windows' own style, which can't be colored, and its menu bar stays white.)
 - On Windows with the Dark theme, menu items that can't be used are plainly dimmed, without a white
   shadow behind their text.
 

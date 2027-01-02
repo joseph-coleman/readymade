@@ -17,7 +17,7 @@ from tkinter import font as tkfont
 from tkinter import ttk
 
 from readymade import appearance, darktheme, systemtheme, usersettings
-from readymade.ide import helptext, themes, tooltips
+from readymade.ide import formlook, helptext, themes, tooltips
 from readymade.ide.dialog import Dialog
 from readymade.protocol import Cmd
 from readymade.scaling import px
@@ -73,9 +73,17 @@ def check_system(app):
 
 
 def follow_system(app):
-    """Change the IDE's theme if the system's has changed, and it's the one to show."""
+    """Change the IDE's theme, and the look of the forms being designed, if the system's has
+    changed and it's the one to show."""
     if check_system(app):
         apply(app)
+    else:
+        show_forms(app)
+
+
+def show_forms(app, again=False):
+    """Draw the forms in the designer as their program will look (see formlook)."""
+    formlook.show(app, _system_dark, again)
 
 
 def ensure_code_font(widget):
@@ -118,8 +126,7 @@ def apply_chrome(app, chrome):
     if chrome is None:
         style.theme_use(app.light_theme)
     else:
-        if DARK_TTK not in style.theme_names():
-            _create_dark_theme(style, chrome, app.light_theme)
+        formlook.ensure_dark_theme(style, app.light_theme)
         style.theme_use(DARK_TTK)
     _style_own(style, chrome)
     window = style.lookup(".", "background")
@@ -131,6 +138,7 @@ def apply_chrome(app, chrome):
         surface = editor.surface
         if surface is not None:
             surface.apply_chrome(chrome)
+    show_forms(app, again=True)
     color_menus(app.root.nametowidget(app.root["menu"]), chrome)
     for menu in (app.explorer.menu, app.explorer.python_menu, app.explorer.icon_menu, app.explorer.libraries_menu,
                  app.explorer.files_menu, app.watches_panel.menu, app.breakpoints_panel.menu):
@@ -142,25 +150,6 @@ def _style_own(style, chrome):
     """readymade's own ttk styles, which each theme needs (a theme keeps its own styles)."""
     style.configure("Dots.TButton", padding=px(2, 0))
     style.configure("Note.TLabel", foreground=chrome.note if chrome else "gray40")
-
-
-# The form's ttk controls in the designer keep the light look (their Preview. styles): they show
-# the running program, not the IDE.
-_PREVIEWED = ("TCombobox", "TSpinbox", "Horizontal.TScrollbar", "Vertical.TScrollbar", "Horizontal.TScale",
-              "Vertical.TScale", "Horizontal.TProgressbar", "Vertical.TProgressbar", "TNotebook", "TNotebook.Tab",
-              "Treeview", "Treeview.Heading", "Toolbutton")
-_PREVIEW_COLORS = ("background", "foreground", "fieldbackground", "troughcolor", "bordercolor", "lightcolor",
-                   "darkcolor", "arrowcolor", "insertcolor")
-_ELEMENT_DEFAULTS = {"fieldbackground": "white", "arrowcolor": "black", "insertcolor": "black"}  # (unset in clam's styles)
-
-
-def _create_dark_theme(style, c, light):
-    previews = {f"Preview.{name}": {"configure": {key: value for key in _PREVIEW_COLORS
-                                                  if (value := str(style.lookup(name, key)) or _ELEMENT_DEFAULTS.get(key))},
-                                    "map": style.map(name) or {}}
-                for name in _PREVIEWED}  # (the light theme is the one in use here)
-    previews["Preview.TNotebook"]["configure"]["padding"] = 0  # (a TabStrip's pages: none, as when it runs)
-    darktheme.create(style, c, light, previews)
 
 
 _usual_menu_colors: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # menu -> its colors before Dark

@@ -41,9 +41,8 @@ class _TreeLook:
         return self.widget
 
     def _style_name(self):
-        if self._background() or self._foreground() or self._font:
-            return f"readymade{id(self)}.Treeview"
-        return "Preview.Treeview" if self.design else "Treeview"  # (light in a dark IDE, as the program will be)
+        usual = "Preview.Treeview" if self.design else "Treeview"  # (as the program will look, not the IDE)
+        return f"{self._style_prefix}.{usual}" if self._background() or self._foreground() or self._font else usual
 
     def _paint(self):
         if not self._ready:

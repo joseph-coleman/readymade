@@ -18,11 +18,12 @@ from __future__ import annotations
 import tkinter as tk
 from tkinter import ttk
 
-from readymade import menus, scaling, wheel
+from readymade import darktheme, menus, scaling, wheel
 from readymade.controls import (GRID_CELL, create, grid_of, inner_for, page_at, repaint_inside, show_as_default,
                                 show_page, shown_page)
 from readymade.form import FORM
 from readymade.ide import options, tooltips
+from readymade.ide.formlook import FORM_CLASS
 
 GRID = 8
 HANDLE = 6
@@ -67,7 +68,7 @@ class DesignSurface(tk.Frame):
         self.tab_order_next = None  # in Format > Tab Order: the number the next click gives
         self._badges = []
 
-        self.window = tk.Frame(self, relief=tk.RAISED, bd=scaling.px(2))
+        self.window = tk.Frame(self, class_=FORM_CLASS, relief=tk.RAISED, bd=scaling.px(2))
         self._margin, self._handle = scaling.px(MARGIN), scaling.px(HANDLE)  # (in pixels)
         # A form bigger than the workspace scrolls: the window is placed further up or left.
         self._offset = [0, 0]  # how far it's scrolled, across and down
@@ -118,6 +119,7 @@ class DesignSurface(tk.Frame):
         # The rubber band shown while drawing: four thin lines that stay above other controls.
         self.band = [tk.Frame(self.canvas, bg="black") for _ in range(4)]
         self._wheels(self)
+        self._color_form()
 
     # ----- scrolling -----
 
@@ -205,6 +207,21 @@ class DesignSurface(tk.Frame):
     def apply_chrome(self, chrome):
         """The workspace around the form (the form itself keeps its own colors: it shows the program)."""
         self.configure(bg=chrome.workspace if chrome else SURROUND)
+
+    def apply_look(self):
+        """The program's look has changed (see formlook): the form is drawn again in it."""
+        self._color_form()
+        self.rebuild()
+
+    def _color_form(self):
+        """The form's usual background, and marks that show on it."""
+        dark = darktheme.designed
+        back = dark.window if dark else self.window.configure("background")[3]  # (Tk's own)
+        for widget in (self.window, self.menubar, self.canvas):
+            widget.configure(background=back)
+        self._mark, self._hollow = ("white", "black") if dark else ("black", "white")
+        for widget in (*self.handles.values(), *self.band):
+            widget.configure(background=self._mark)
 
     def rebuild(self):
         shown = {name: shown_page(c) for name, c in self.controls.items() if c.has_pages}
@@ -351,8 +368,8 @@ class DesignSurface(tk.Frame):
         for control in selection:
             reference = control is selection[-1]
             for spot in ((0, 0), (1, 0), (0, 1), (1, 1)):
-                marker = tk.Frame(self.canvas, width=self._handle, height=self._handle, bg="black" if reference else "white",
-                                  highlightthickness=1, highlightbackground="black")
+                marker = tk.Frame(self.canvas, width=self._handle, height=self._handle, highlightthickness=1,
+                                  bg=self._mark if reference else self._hollow, highlightbackground=self._mark)
                 self._place_at(marker, control, spot)
                 marker.bind("<ButtonPress-1>", lambda e, c=control: self._control_press(e, c))
                 marker.bind("<B1-Motion>", self._motion)

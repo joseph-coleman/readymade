@@ -34,13 +34,17 @@ def _windows():
 def _mac(root):
     """Tk says how macOS shows this program, which isn't always as the system is set: macOS keeps
     some programs light (those made for a macOS from before it had a dark look). So ask both."""
+    # (There's no such setting when it's light.)
+    return mac_shows_dark(root) or _answer("defaults", "read", "-g", "AppleInterfaceStyle") == "Dark"
+
+
+def mac_shows_dark(root):
+    """Whether macOS shows this program dark."""
     ask = ("winfo", "isdark", root) if tk.TkVersion >= 9.1 else ("::tk::unsupported::MacWindowStyle", "isdark", root)
     try:
-        if root.tk.getboolean(root.tk.call(*ask)):
-            return True
+        return bool(root.tk.getboolean(root.tk.call(*ask)))
     except tk.TclError:
-        pass
-    return _answer("defaults", "read", "-g", "AppleInterfaceStyle") == "Dark"  # (there's no such setting when it's light)
+        return False
 
 
 def _linux():

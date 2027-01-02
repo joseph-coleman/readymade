@@ -42,7 +42,8 @@ ACCENT = "#2f6fd0"  # a chosen day, the table's cell cursor, a progress bar
 DARK_TTK = "readymade-dark"  # the ttk theme's name
 CHOICES = ("system", "dark")  # a project's theme setting (without one, programs look as they usually do)
 
-active: Chrome | None = None  # the program's colors when it's dark (never set in the IDE, whose forms look light)
+active: Chrome | None = None  # the program's colors when it's dark (never set in the IDE)
+designed: Chrome | None = None  # the same for the forms in the IDE's designer (see readymade.ide.formlook)
 _mac_appearance = ""  # on a Mac: how the program's windows look, if its theme was chosen ("light" or "dark")
 
 
@@ -86,7 +87,13 @@ def window_made(window):
 
 def _usual_colors(root, c):
     """What Tk's own widgets start with. Of two that fit a widget, Tk takes the later."""
-    usual = {
+    for name, color in usual_colors(c).items():
+        root.option_add(f"*{name}", color)
+
+
+def usual_colors(c):
+    """{option: color}, or {"Widget.option": color} for a kind of widget that differs."""
+    return {
         "background": c.window, "foreground": c.text, "activeBackground": c.button_active, "activeForeground": c.text,
         "disabledForeground": c.disabled, "highlightBackground": c.window, "highlightColor": c.note,
         "insertBackground": c.text, "selectBackground": c.selection, "selectForeground": c.text,
@@ -95,8 +102,6 @@ def _usual_colors(root, c):
         "Menu.selectColor": c.text, "Entry.background": c.field, "Spinbox.background": c.field,
         "Text.background": c.field, "Listbox.background": c.field,
     }
-    for name, color in usual.items():
-        root.option_add(f"*{name}", color)
 
 
 def is_light(color):
@@ -152,8 +157,8 @@ _STANDARD_STYLES = (
 )
 
 
-def create(style, c, light, more=None):
-    """Make the dark ttk theme, from the one in use (named light). more: other styles to put in it."""
+def create(style, c, light):
+    """Make the dark ttk theme, from the one in use (named light)."""
     copied = {name: {"configure": style.configure(name) or {}, "map": style.map(name) or {}}
               for name in _STANDARD_STYLES}
     style.theme_create(DARK_TTK, parent=light, settings=copied)
@@ -197,7 +202,6 @@ def create(style, c, light, more=None):
                              "arrowcolor": [("disabled", c.disabled)]}},
         "TScale": {"configure": {"background": c.button}, "map": {"background": [("active", c.button_active)]}},
         "TProgressbar": {"configure": {"background": ACCENT, "lightcolor": ACCENT, "darkcolor": ACCENT}},
-        **(more or {}),
     })
 
 

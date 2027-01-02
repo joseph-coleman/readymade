@@ -481,7 +481,7 @@ def home(platform=sys.platform):
         "  File > Make EXE packages the program to run without Python: its name, version and",
         "  details, one file or one folder, with the license notices of what it carries.",
         "  The Icon row in the Project tree gives it, and its windows, an icon (or Project > Program Icon).",
-        "  Project > Program Theme makes it dark, or light or dark as the computer it runs on is set.",
+        "  Project > Program Theme makes it dark, or light or dark as the computer it runs on is set. The designer shows it.",
         "  Pictures keep their colors, so give icons a light shape with a dark outline: it shows on light, dark and highlights.",
         "",
         "The project",

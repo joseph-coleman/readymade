@@ -267,14 +267,14 @@ def _add_months(day, months):
     return day.replace(year=year, month=month + 1, day=min(day.day, calendar.monthrange(year, month + 1)[1]))
 
 
-def _theme_colors(widget):
+def _theme_colors(widget, design=False):
     """The theme's highlight and the text on it (a chosen row's colors), for the chosen day."""
-    if darktheme.active is not None:
+    if (darktheme.designed if design else darktheme.active) is not None:
         return [_ACCENT, "#ffffff"]  # (the dark theme's highlight is too dark for a ring around today)
     style = ttk.Style(widget)
     colors = []
     for option, fallback in (("background", _ACCENT), ("foreground", "#ffffff")):
-        color = style.lookup("Treeview", option, ("selected",))
+        color = style.lookup("Preview.Treeview" if design else "Treeview", option, ("selected",))
         try:
             widget.winfo_rgb(color)
         except tk.TclError:
@@ -307,7 +307,7 @@ class MonthGrid:
         self.enabled = True
         self.back, self.fore = "#ffffff", "#000000"
         self.dim, self.out = _DIM, _OUT
-        self.accent, self.accent_text = _theme_colors(self.canvas)
+        self.accent, self.accent_text = _theme_colors(self.canvas, design)
         self.set_font("")
         self.on_move, self.on_choose = on_move, on_choose
         canvas = self.canvas
@@ -329,7 +329,7 @@ class MonthGrid:
         self.draw()
 
     def paint(self, back, fore):
-        dark = darktheme.active
+        dark = darktheme.designed if self.design else darktheme.active
         if dark and back and not fore:
             fore = darktheme.text_on(back)
         self.back, self.fore = back or (dark.field if dark else "#ffffff"), fore or (dark.text if dark else "#000000")
@@ -1021,7 +1021,7 @@ class _Field:
             return
         bg, fg = self._background(), self._foreground()
         if bg or fg:
-            name = f"readymade{id(self)}.TCombobox"
+            name = f"{self._style_prefix}.{'Preview.' if self.design else ''}TCombobox"
             ttk.Style(self.widget).configure(name, **{k: v for k, v in (("fieldbackground", bg), ("foreground", fg))
                                                      if v})
             self.widget["style"] = name

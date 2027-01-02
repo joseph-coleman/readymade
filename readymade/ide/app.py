@@ -154,6 +154,7 @@ class App:
         if not self._close_all():
             return False
         self.project = project
+        options.show_forms(self)
         self.navigation.forget()
         self.explorer_refresh()
         form = path.stem if path.suffix == ".form" else project.startup

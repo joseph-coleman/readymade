@@ -41,8 +41,8 @@ class _Steps:
 
 
 def _style(control, kind):
-    """The ttk style for one of these: in the designer the preview style, which stays light in
-    a dark IDE, as the program will be."""
+    """The ttk style for one of these: in the designer the preview style, which looks
+    as the program will, whatever the IDE's theme."""
     base = f"{control._orientation.capitalize()}.{kind}" if isinstance(control, Oriented) else kind
     return f"Preview.{base}" if control.design else base
 
@@ -196,7 +196,7 @@ class UpDown(Ranged, BackColor, ForeColor, Font, Aligned, TabStop, Cursor, Toolt
             return
         bg, fg = self._background(), self._foreground()
         if bg or fg:
-            name = f"readymade{id(self)}.TSpinbox"
+            name = f"{self._style_prefix}.{_style(self, 'TSpinbox')}"
             style = ttk.Style(self.widget)
             style.configure(name, **{k: v for k, v in (("fieldbackground", bg), ("foreground", fg)) if v})
             self.widget["style"] = name

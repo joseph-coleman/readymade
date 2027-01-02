@@ -453,10 +453,11 @@ class ProjectFiles(Part):
         if self.project is None:
             return
         self.project.set_setting("theme", theme)
+        options.show_forms(self.app)
         says = {"system": "light or dark, as the computer it runs on is set when it starts", "dark": "dark"}
         self.immediate.write(f"--- The program's look is now {says.get(theme, 'the usual one')}. ---\n")
         if theme:
-            self.immediate.write("(It shows when the program runs; the designer stays light. Colors you've chosen stay.)\n")
+            self.immediate.write("(The designer shows it too. Colors you've chosen stay.)\n")
 
 
 def is_text(path, size=8192):

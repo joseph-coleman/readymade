@@ -140,16 +140,16 @@ class ComboBox(_ListItems, BackColor, ForeColor, Font, Aligned, TabStop, Cursor,
             return
         bg, fg = self._background(), self._foreground()
         if bg or fg:
-            name = f"readymade{id(self)}.TCombobox"
+            name = f"{self._style_prefix}.{'Preview.' if self.design else ''}TCombobox"
             style = ttk.Style(self._combo)
             style.configure(name, **{k: v for k, v in (("fieldbackground", bg), ("foreground", fg)) if v})
             style.map(name, **{k: [("readonly", v)] for k, v in (("fieldbackground", bg), ("foreground", fg)) if v})
             self._combo["style"] = name
         else:
-            # In the designer, the preview style: it stays light in a dark IDE, as the program will be.
+            # In the designer, the preview style: it looks as the program will, whatever the IDE's theme.
             self._combo["style"] = "Preview.TCombobox" if self.design else "TCombobox"
         self._list_option("background", bg)
-        if bg and not fg and darktheme.active is not None:
+        if bg and not fg and self._dark is not None:
             fg = darktheme.text_on(bg)  # (a Mac's field ignores bg, but the list shows it)
         self._list_option("foreground", fg)
 

@@ -26,11 +26,11 @@ class _ToolLook:
     _toolbutton = False
 
     def _base_style(self):
-        # (In the designer, the light preview style: it shows the program, not the IDE.)
+        # (In the designer, the preview style: it shows the program, not the IDE.)
         return "Preview.Toolbutton" if self.design else "Toolbutton"
 
     def _style_name(self):
-        return f"readymade{id(self)}.{self._base_style()}"
+        return f"{self._style_prefix}.{self._base_style()}"
 
     @property
     def _mac_draws_background(self):
@@ -49,8 +49,8 @@ class _ToolLook:
         # While a toggle is on, the theme's own text color (a dark one on the Mac's blue reads badly).
         on = style.lookup(base, "foreground", ["selected"]) if fg else ""
         style.map(self._style_name(), foreground=[("selected", on)] if on else [])
-        dark = darktheme.active
-        if dark is not None and style.theme_use() == darktheme.DARK_TTK:  # (the theme's own shades suit its own colors)
+        dark = self._dark
+        if dark is not None and (self.design or style.theme_use() == darktheme.DARK_TTK):  # (the theme's own shades suit its own colors)
             chosen = self._chosen_background()
             back, shade = chosen or dark.window, darktheme.pressed_shade(chosen) if chosen else dark.button_active
             style.map(self._style_name(), foreground=[("disabled", dark.disabled)],

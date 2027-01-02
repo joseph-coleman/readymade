@@ -4,6 +4,7 @@ registry of control types (see readymade.controls)."""
 from __future__ import annotations
 
 import copy
+import itertools
 import sys
 import tkinter as tk
 import weakref
@@ -14,6 +15,8 @@ from tkinter import font as tkfont
 from readymade import appearance, darktheme, keys, layout, scaling
 from readymade.controls.traits import (GRID_CELL, LOOK_CHOICES, Aligned, Anchored, BackColor, Cursor, Flat, Font,
                                        ForeColor, Picture, TabIndex, TabStop, Tooltip, VAligned)
+
+_numbers = itertools.count(1)
 
 
 @dataclass(frozen=True)
@@ -149,6 +152,9 @@ class Control:
         self.name = spec["name"]
         self.design = design
         self.folder = Path(folder) if folder else Path.cwd()
+        # For ttk styles of its own. (Not its id(): another control gets that once this one's gone,
+        # and the style would still have this one's settings.)
+        self._style_prefix = f"readymade{next(_numbers)}"
         self._ready = False
         self._originals = {}  # (widget, Tk option) -> its value before readymade changed it
         self.widget = self.create_widget(parent)
@@ -477,13 +483,23 @@ class Control:
             return own
         return self.widget.master.cget("background") if self.inherits_backcolor else None
 
+    @property
+    def _dark(self):
+        """The colors of a dark program, or None: the one running, or in the designer the one being made."""
+        return darktheme.designed if self.design else darktheme.active
+
     def _chosen_background(self):
         """In a dark program: the background the form's author chose for it, its own or its
         container's ("" if it has the usual one). The usual text color might not show on it."""
-        if darktheme.active is None or (sys.platform == "darwin" and self._mac_draws_background):
+        dark = self._dark
+        if dark is None:
+            return ""
+        # (In the designer, only Tk's own buttons are a Mac's: ttk's controls have the IDE's drawing.)
+        if (sys.platform == "darwin" and self._mac_draws_background
+                and (not self.design or self.widget.winfo_class() == "Button")):
             return ""
         shown = str(self._background() or "")
-        return shown if shown.startswith("#") and shown != darktheme.active.window else ""
+        return shown if shown.startswith("#") and shown != dark.window else ""
 
     def _foreground(self):
         own, behind = getattr(self, "_forecolor", ""), self._chosen_background()
@@ -498,7 +514,7 @@ class Control:
             return
         bg, fg = self._background(), self._foreground()
         hover = appearance.lighter(bg) if bg and bg.startswith("#") else None
-        box = self._box_color(fg) if darktheme.active is not None else None
+        box = self._box_color(fg) if self._dark is not None else None
         for widget in self._painted():
             options = widget.keys()
             for option, value in (("background", bg), ("activebackground", hover), ("foreground", fg),
@@ -512,7 +528,7 @@ class Control:
         """In a dark program: what a check box or option button has inside, or None for the usual."""
         if "indicatoron" in self.widget.keys() and not self.widget.getint(self.widget.cget("indicatoron")):
             behind = self._chosen_background()  # one drawn as a button: how it looks while it's on
-            return darktheme.pressed_shade(behind) if behind else darktheme.active.button_active
+            return darktheme.pressed_shade(behind) if behind else self._dark.button_active
         return "#ffffff" if text and not darktheme.is_light(text) else None  # (a dark tick on a light box)
 
     def _font_widgets(self):
