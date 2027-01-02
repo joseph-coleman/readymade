@@ -22,7 +22,7 @@ def app(tmp_path):
     project = Project.create(tmp_path / "Shop")
     design = formfile.FormDesign(name="Form1", width=600, height=500)
     for i, (kind, more) in enumerate([
-        ("Label", {}), ("TextBox", {}), ("ComboBox", {}), ("UpDown", {}), ("TreeView", {}), ("Calendar", {}), ("DataTable", {}),
+        ("Label", {}), ("TextBox", {}), ("ComboBox", {}), ("UpDown", {}), ("TreeView", {}), ("Slider", {}), ("DataTable", {}),
         ("CheckBox", {"appearance": "button", "flat": True, "value": True}), ("ComboBox", {"backcolor": "#ffe9a0"}),
     ]):
         spec = REGISTRY[kind].new_spec(f"{kind}{i}", 8, 8 + i * 40, 120, 32, None)
@@ -53,14 +53,14 @@ def look(app):
         "label": str(controls["Label0"].widget.cget("background")), "text": str(controls["Label0"].widget.cget("foreground")),
         "field": str(controls["TextBox1"].editor.cget("background")),
         "combo": styled("ComboBox2", "fieldbackground"), "updown": styled("UpDown3", "fieldbackground"),
-        "tree": styled("TreeView4", "fieldbackground"), "calendar": str(controls["Calendar5"].widget.cget("background")),
+        "tree": styled("TreeView4", "fieldbackground"),
         "toggle": styled("CheckBox7", "background", "selected"), "handle": str(surface.handles[0, 0].cget("background")),
         "chosen": styled("ComboBox8", "fieldbackground"), "on chosen": styled("ComboBox8", "foreground") or "#000000",
     }
 
 
 DARK_LOOK = {"form": DARK.window, "menu": DARK.window, "label": DARK.window, "text": DARK.text, "field": DARK.field,
-             "combo": DARK.field, "updown": DARK.field, "tree": DARK.field, "calendar": DARK.field,
+             "combo": DARK.field, "updown": DARK.field, "tree": DARK.field,
              "toggle": DARK.button_active, "handle": "white", "chosen": "#ffe9a0", "on chosen": "#000000"}
 
 
@@ -70,10 +70,11 @@ def test_forms_look_as_the_program_will_whatever_the_ides_theme(app):
     options.apply(app)
     usual = look(app)
     assert usual["form"] not in DARK_LOOK.values() and usual["handle"] == "black"
-    assert usual["field"] in LIGHT_FIELDS and usual["combo"] in LIGHT_FIELDS and usual["calendar"] in LIGHT_FIELDS
+    assert usual["field"] in LIGHT_FIELDS and usual["combo"] in LIGHT_FIELDS
     for ide in ("light", "dark", "light"):
         usersettings.set("theme", ide)
         options.apply(app)
+        assert str(app.form.surface.form_handle.cget("background")) == ("white" if ide == "dark" else "black")
         own = str(app.root.cget("background")), ttk.Style(app.root).lookup("TCombobox", "fieldbackground")
         label = tk.Label(app.root)
         for theme, expected in (("dark", DARK_LOOK), (None, usual), ("dark", DARK_LOOK), (None, usual)):
@@ -134,3 +135,29 @@ def test_the_usual_look_on_a_mac_follows_the_system(app, monkeypatch):
     monkeypatch.setattr(systemtheme, "mac_shows_dark", lambda root: False)
     options.show_forms(app)
     assert darktheme.designed is None
+
+
+def test_a_calendar_has_the_look_too(app):
+    """(On its own: it's slow to draw.)"""
+    app.files.set_theme("dark")
+    app.form.add_control("Calendar", 300, 200)
+    calendar = next(c for c in app.form.surface.controls.values() if c.type_name == "Calendar")
+    assert str(calendar.widget.cget("background")) == DARK.field
+
+
+def test_a_light_ide_on_a_dark_mac(app, monkeypatch):
+    """There, the colors Tk's own widgets start with are dark ones: the light icons need light buttons."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    button = app.toolbox.buttons["Label"]
+    for usual in app.toolbox._usual.values():
+        usual.update(background="#1e1e1e", selectcolor="#1e1e1e")
+    app.toolbox.apply_chrome(None)
+    assert darktheme.is_light(str(button.cget("background"))) and str(button.cget("selectcolor")) == "white"
+
+
+def test_the_timers_icon_names_its_colors(app):
+    app.form.add_control("Timer", 300, 300)
+    icon = next(c for c in app.form.surface.controls.values() if c.type_name == "Timer").widget
+    colors = [icon.itemcget(item, option) for item in icon.find_all()
+              for option in (("fill", "outline") if icon.type(item) == "oval" else ("fill",))]
+    assert colors == ["white", "black", "black", "black"]

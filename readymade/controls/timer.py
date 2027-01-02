@@ -40,9 +40,10 @@ class Timer(Control):
             return tk.Frame(parent)  # never shown; it just schedules the ticks
         size, px = self.default_size[0], scaling.px
         icon = tk.Canvas(parent, width=px(size), height=px(size), highlightthickness=1, highlightbackground="gray40")
-        icon.create_oval(px(5), px(5), px(size - 5), px(size - 5), fill="white", width=px(2))
-        icon.create_line(px(size // 2), px(size // 2), px(size // 2), px(9), width=px(2))
-        icon.create_line(px(size // 2), px(size // 2), px(size - 10), px(size // 2), width=px(2))
+        # (Its colors are all named: a Mac's usual ones change with its dark mode.)
+        icon.create_oval(px(5), px(5), px(size - 5), px(size - 5), fill="white", outline="black", width=px(2))
+        icon.create_line(px(size // 2), px(size // 2), px(size // 2), px(9), fill="black", width=px(2))
+        icon.create_line(px(size // 2), px(size // 2), px(size - 10), px(size // 2), fill="black", width=px(2))
         return icon
 
     @property

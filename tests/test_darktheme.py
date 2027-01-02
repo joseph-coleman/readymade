@@ -229,6 +229,24 @@ def test_running_a_dark_project(tmp_path, how):
     assert done.stdout.strip() == DARK.window, done.stderr
 
 
+@elsewhere
+def test_disabled_fields_are_dark_on_tk_9_1_too(display):
+    """Its clam has light colors of its own for them, which the dark theme starts from."""
+    root = tk.Tk()
+    try:
+        style = ttk.Style(root)
+        style.theme_use("clam")
+        for name in ("TSpinbox", "TEntry"):
+            style.map(name, fieldbackground=[("readonly", "#dcdad5"), ("disabled", "#dcdad5")])
+        darktheme.create(style, DARK, "clam")
+        style.theme_use(darktheme.DARK_TTK)
+        for name in ("TSpinbox", "TEntry", "TCombobox"):
+            assert str(style.lookup(name, "fieldbackground", ("disabled",))) == DARK.window
+            assert str(style.lookup(name, "fieldbackground", ("readonly",))) == DARK.field
+    finally:
+        root.destroy()
+
+
 def test_the_menu(tmp_path):
     from readymade.ide.app import App
 

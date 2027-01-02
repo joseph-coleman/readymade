@@ -179,9 +179,9 @@ def create(style, c, light):
         "TButton": {"configure": {"background": c.button},
                     "map": {**pressed, "background": [("disabled", c.window), ("pressed", c.button_active),
                                               ("active", c.button_active)]}},
-        "TEntry": {"configure": {"fieldbackground": c.field}},
+        "TEntry": {"configure": {"fieldbackground": c.field}, "map": {"fieldbackground": [("disabled", c.window)]}},
         "TCombobox": {"configure": {"fieldbackground": c.field, "background": c.button},
-                      "map": {"fieldbackground": [("readonly", c.field)], "foreground": [("disabled", c.disabled), ("readonly", c.text)],
+                      "map": {"fieldbackground": [("disabled", c.window), ("readonly", c.field)], "foreground": [("disabled", c.disabled), ("readonly", c.text)],
                               "background": [("active", c.button_active)], "arrowcolor": [("disabled", c.disabled)]}},
         "Treeview": {"configure": {"background": c.field, "fieldbackground": c.field, "foreground": c.text},
                      "map": {"background": [("disabled", c.window), ("selected", c.selection)],
@@ -199,6 +199,7 @@ def create(style, c, light):
         "Toolbutton": {"map": {**pressed, "background": [("disabled", c.window), ("pressed", c.button_active),
                                                          ("selected", c.button_active), ("active", c.button)]}},
         "TSpinbox": {"map": {"background": [("active", c.window)],  # (it shows under the field of a tall one)
+                             "fieldbackground": [("disabled", c.window)],  # (Tk 9.1's clam has its own, for entries too)
                              "arrowcolor": [("disabled", c.disabled)]}},
         "TScale": {"configure": {"background": c.button}, "map": {"background": [("active", c.button_active)]}},
         "TProgressbar": {"configure": {"background": ACCENT, "lightcolor": ACCENT, "darkcolor": ACCENT}},

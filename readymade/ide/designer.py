@@ -53,8 +53,6 @@ class DesignSurface(tk.Frame):
     def __init__(self, master, app):
         super().__init__(master, bg=SURROUND)
         chrome = options.theme().chrome
-        if chrome is not None:
-            self.configure(bg=chrome.workspace)
         self.app = app
         self.controls = {}
         self._markers = []  # the corner marks of a multiple selection
@@ -119,6 +117,7 @@ class DesignSurface(tk.Frame):
         # The rubber band shown while drawing: four thin lines that stay above other controls.
         self.band = [tk.Frame(self.canvas, bg="black") for _ in range(4)]
         self._wheels(self)
+        self.apply_chrome(chrome)
         self._color_form()
 
     # ----- scrolling -----
@@ -207,6 +206,7 @@ class DesignSurface(tk.Frame):
     def apply_chrome(self, chrome):
         """The workspace around the form (the form itself keeps its own colors: it shows the program)."""
         self.configure(bg=chrome.workspace if chrome else SURROUND)
+        self.form_handle.configure(bg="white" if chrome else "black")  # (it's on the workspace, not the form)
 
     def apply_look(self):
         """The program's look has changed (see formlook): the form is drawn again in it."""

@@ -4,6 +4,7 @@ and while a program is paused, Locals, Watches, Call Stack and Breakpoints."""
 from __future__ import annotations
 
 import json
+import sys
 import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
@@ -109,10 +110,15 @@ class Toolbox(ttk.Frame):
                 self._usual[button] = {key: button.cget(key) for key in
                                        ("background", "foreground", "selectcolor", "activebackground",
                                         "activeforeground", "highlightbackground")}
-            colors = self._usual[button] if chrome is None else {
-                "background": chrome.button, "foreground": chrome.text, "selectcolor": chrome.field,
-                "activebackground": chrome.button_active, "activeforeground": chrome.text,
-                "highlightbackground": chrome.window}
+            if chrome is None and sys.platform == "darwin":  # (its usual colors are dark ones while the Mac is)
+                frame = ttk.Style(self).lookup("TFrame", "background")
+                colors = {"background": frame, "foreground": "black", "selectcolor": "white",
+                          "activebackground": frame, "activeforeground": "black", "highlightbackground": frame}
+            else:
+                colors = self._usual[button] if chrome is None else {
+                    "background": chrome.button, "foreground": chrome.text, "selectcolor": chrome.field,
+                    "activebackground": chrome.button_active, "activeforeground": chrome.text,
+                    "highlightbackground": chrome.window}
             button.configure(image=self._icon(tool), **colors)
 
     def _drop(self, _):
