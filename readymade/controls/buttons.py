@@ -11,7 +11,7 @@ import weakref
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance
+from readymade import appearance, darktheme
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import (Aligned, Anchored, BackColor, Cursor, Flat, Font, ForeColor, Picture, TabStop,
                                        Tooltip, VAligned, WidgetText)
@@ -45,6 +45,13 @@ class _ToolLook:
         # While a toggle is on, the theme's own text color (a dark one on the Mac's blue reads badly).
         on = style.lookup(base, "foreground", ["selected"]) if fg else ""
         style.map(self._style_name(), foreground=[("selected", on)] if on else [])
+        dark = darktheme.active
+        if dark is not None and style.theme_use() == darktheme.DARK_TTK:  # (the theme's own shades suit its own colors)
+            chosen = self._chosen_background()
+            back, shade = chosen or dark.window, darktheme.pressed_shade(chosen) if chosen else dark.button_active
+            style.map(self._style_name(), foreground=[("disabled", dark.disabled)],
+                      background=[("disabled", back), ("pressed", shade), ("selected", shade),
+                                  ("active", appearance.lighter(back))])
         return None
 
     def _apply_font(self):

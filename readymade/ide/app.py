@@ -24,7 +24,7 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import filedialog, messagebox, ttk
 
-from readymade import events, formatting, menus, scaling
+from readymade import darktheme, events, formatting, menus, scaling
 from readymade.formfile import FormFileError
 from readymade.ide import PACKAGE_ROOT, appicon, assist, helptext, menubar, options
 from readymade.ide.debugcontrol import DebugControl
@@ -75,7 +75,7 @@ class App:
         px = scaling.px
         root.geometry(f"{min(px(1180), root.winfo_screenwidth())}x{min(px(740), root.winfo_screenheight() - px(60))}")
         if "clam" in ttk.Style(root).theme_names():
-            options.use_clam(root)
+            darktheme.use_clam(root)
         self.light_theme = ttk.Style(root).theme_use()  # the Light option's look; Dark is its own theme (options.py)
         menubar.build(self)  # the menus and their shortcuts (menubar.py)
 

@@ -448,6 +448,16 @@ class ProjectFiles(Part):
             self.immediate.write("(A .png works everywhere; other formats need the Pillow library in the project "
                                  "for the windows' icon.)\n")
 
+    def set_theme(self, theme):
+        """Project > Program Theme: how the program looks: "system", "dark" or None (the usual)."""
+        if self.project is None:
+            return
+        self.project.set_setting("theme", theme)
+        says = {"system": "light or dark, as the computer it runs on is set when it starts", "dark": "dark"}
+        self.immediate.write(f"--- The program's look is now {says.get(theme, 'the usual one')}. ---\n")
+        if theme:
+            self.immediate.write("(It shows when the program runs; the designer stays light. Colors you've chosen stay.)\n")
+
 
 def is_text(path, size=8192):
     """Whether a file looks like text: UTF-8, without the NUL bytes binary files have."""

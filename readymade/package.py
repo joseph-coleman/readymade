@@ -140,16 +140,17 @@ def set_mac_details(project, app=None):
 
 def launcher_source(project, startup):
     names = [*project.forms(), *project.modules()]
-    icon = project.setting("icon")
+    icon, theme = project.setting("icon"), project.setting("theme")
     return (
         "# Made by readymade's Make EXE: starts the program. Changes here are overwritten.\n"
         "from readymade import scaling\n"
         "scaling.before_window()  # (first: before anything imported could make a window)\n"
-        "from readymade.form import app_path, main_loop, set_user_folder, use_icon\n"
+        "from readymade.form import app_path, main_loop, set_user_folder, use_icon, use_theme\n"
         f"set_user_folder({details(project)['name']!r})  # (first: user_path() may be used as a module's imported)\n"
         f"import {', '.join(names)}  # noqa: F401  (so PyInstaller bundles every form and module)\n"
         "from readymade import forms\n"
         "\n"
+        + (f"use_theme({theme!r})\n" if theme else "")
         + (f"use_icon(app_path({icon!r}))\n" if icon else "use_icon(None)\n")
         + f"forms.{startup}.show()\n"
         "main_loop()\n"

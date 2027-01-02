@@ -21,7 +21,7 @@ import tkinter as tk
 from pathlib import Path
 
 from readymade import debugger, forms, remote
-from readymade.form import app_root, main_loop, set_app_path, use_icon
+from readymade.form import app_root, main_loop, set_app_path, use_icon, use_theme
 from readymade.project import Project
 from readymade.protocol import Cmd
 
@@ -65,6 +65,7 @@ def main(argv=None):
         raise SystemExit(f"{project.folder} has no forms to run")
     sys.path.insert(0, str(project.folder))
     set_app_path(project.folder)
+    use_theme(project.setting("theme"))
     icon = project.setting("icon")
     use_icon(project.folder / icon if icon else None)
     channel = None

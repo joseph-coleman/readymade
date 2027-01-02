@@ -6,25 +6,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from readymade import darktheme
+from readymade.darktheme import Chrome
 from readymade.ide import highlight
-
-
-@dataclass(frozen=True)
-class Chrome:
-    """The colors of the IDE around the code: panels, fields, buttons, tabs."""
-
-    window: str  # panels and dialogs
-    text: str
-    field: str  # entries, lists, trees
-    button: str
-    button_active: str
-    border: str
-    tab: str  # the tabs not showing
-    trough: str  # behind scrollbars
-    note: str  # quieter text, like a status line
-    disabled: str
-    selection: str
-    workspace: str  # the designer's background, around the form
 
 
 @dataclass(frozen=True)
@@ -65,8 +49,6 @@ DARK = Theme(
     tokens={"keyword": "#569cd6", "control": "#c586c0", "string": "#ce9178", "escape": "#d7ba7d",
             "comment": "#6a9955", "number": "#b5cea8", "function": "#dcdcaa", "class": "#4ec9b0",
             "variable": "#9cdcfe"},
-    chrome=Chrome(window="#252526", text="#cccccc", field="#1e1e1e", button="#3c3c3c", button_active="#505050",
-                  border="#454545", tab="#2d2d2d", trough="#1e1e1e", note="#9d9d9d", disabled="#6e6e6e",
-                  selection="#04395e", workspace="#1b1b1b"),
+    chrome=darktheme.COLORS,
 )
 THEMES = {theme.name: theme for theme in (LIGHT, DARK)}

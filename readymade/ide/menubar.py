@@ -199,6 +199,11 @@ MENUS = (
         SEPARATOR,
         Item("Program Icon...", lambda app: app.files.choose_icon()),
         Item("Remove Program Icon", lambda app: app.files.set_icon(None)),
+        Menu("Program Theme", tuple(
+            Check(label, lambda app, t=theme: app.files.set_theme(t),
+                  checked=lambda app, t=theme: app.project is not None and app.project.setting("theme") == t)
+            for label, theme in (("Usual", None), ("Same as System", "system"), ("Dark", "dark"))
+        ), enabled=lambda app: app.project is not None),
     )),
     Menu("View", (
         Item("Code", lambda app: app.form and app.form.show_code(), "F7"),

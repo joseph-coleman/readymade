@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from tkinter import font as tkfont
 
-from readymade import appearance, keys, layout, scaling
+from readymade import appearance, darktheme, keys, layout, scaling
 from readymade.controls.traits import (GRID_CELL, LOOK_CHOICES, Aligned, Anchored, BackColor, Cursor, Flat, Font,
                                        ForeColor, Picture, TabIndex, TabStop, Tooltip, VAligned)
 
@@ -473,8 +473,17 @@ class Control:
             return own
         return self.widget.master.cget("background") if self.inherits_backcolor else None
 
+    def _chosen_background(self):
+        """In a dark program: the background the form's author chose for it, its own or its
+        container's ("" if it has the usual one). The usual text color might not show on it."""
+        if darktheme.active is None:
+            return ""
+        shown = str(self._background() or "")
+        return shown if shown.startswith("#") and shown != darktheme.active.window else ""
+
     def _foreground(self):
-        return getattr(self, "_forecolor", "") or None
+        own, behind = getattr(self, "_forecolor", ""), self._chosen_background()
+        return own or (darktheme.text_on(behind) if behind else None)
 
     def _painted(self):
         """The widgets whose colors follow backcolor and forecolor."""
@@ -485,14 +494,22 @@ class Control:
             return
         bg, fg = self._background(), self._foreground()
         hover = appearance.lighter(bg) if bg and bg.startswith("#") else None
+        box = self._box_color(fg) if darktheme.active is not None else None
         for widget in self._painted():
             options = widget.keys()
             for option, value in (("background", bg), ("activebackground", hover), ("foreground", fg),
-                                  ("activeforeground", fg), ("insertbackground", fg)):
+                                  ("activeforeground", fg), ("insertbackground", fg), ("selectcolor", box)):
                 if option in options:
                     self._set(widget, option, value)
         if "highlightbackground" in self.widget.keys():  # the focus ring's surroundings: the container's color
             self.widget["highlightbackground"] = self.widget.master.cget("background")
+
+    def _box_color(self, text):
+        """In a dark program: what a check box or option button has inside, or None for the usual."""
+        if "indicatoron" in self.widget.keys() and not self.widget.getint(self.widget.cget("indicatoron")):
+            behind = self._chosen_background()  # one drawn as a button: how it looks while it's on
+            return darktheme.pressed_shade(behind) if behind else darktheme.active.button_active
+        return "#ffffff" if text and not darktheme.is_light(text) else None  # (a dark tick on a light box)
 
     def _font_widgets(self):
         return [self.widget]
@@ -555,7 +572,9 @@ class _Tip:
             return
         window = self.window = tk.Toplevel(control.widget)
         window.wm_overrideredirect(True)  # no title bar or border from the window manager
-        tk.Label(window, text=text, background="#ffffe0", foreground="#000000", relief="solid", bd=1,
+        dark = darktheme.active
+        tk.Label(window, text=text, background=dark.button if dark else "#ffffe0",
+                 foreground=dark.text if dark else "#000000", relief="solid", bd=1,
                  padx=scaling.px(4), pady=scaling.px(2), justify="left", wraplength=scaling.px(320)).pack()
         window.wm_geometry(f"+{x + scaling.px(12)}+{y + scaling.px(18)}")
 

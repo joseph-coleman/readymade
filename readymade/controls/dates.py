@@ -16,15 +16,16 @@ import tkinter as tk
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance, keys, scaling
+from readymade import appearance, darktheme, keys, scaling
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
 
 FIRST_DAYS = ("sunday", "monday")
 ISO = "%Y-%m-%d"  # 2026-10-14: a date's usual look, and what a CSV file holds
-_ACCENT = "#2f6fd0"  # the chosen day, if the theme has no highlight color
+_ACCENT = darktheme.ACCENT  # the chosen day, if the theme has no highlight color
 _DIM = "#9a9a9a"  # days of the months either side
 _OUT = "#cfcfcf"  # days that can't be chosen (before min, after max)
+_DARK_DIM, _DARK_OUT = "#858585", "#505050"  # the same, on a dark program's month
 
 
 def to_date(value, name="value"):
@@ -268,6 +269,8 @@ def _add_months(day, months):
 
 def _theme_colors(widget):
     """The theme's highlight and the text on it (a chosen row's colors), for the chosen day."""
+    if darktheme.active is not None:
+        return [_ACCENT, "#ffffff"]  # (the dark theme's highlight is too dark for a ring around today)
     style = ttk.Style(widget)
     colors = []
     for option, fallback in (("background", _ACCENT), ("foreground", "#ffffff")):
@@ -303,6 +306,7 @@ class MonthGrid:
         self.firstday = "sunday"
         self.enabled = True
         self.back, self.fore = "#ffffff", "#000000"
+        self.dim, self.out = _DIM, _OUT
         self.accent, self.accent_text = _theme_colors(self.canvas)
         self.set_font("")
         self.on_move, self.on_choose = on_move, on_choose
@@ -325,7 +329,10 @@ class MonthGrid:
         self.draw()
 
     def paint(self, back, fore):
-        self.back, self.fore = back or "#ffffff", fore or "#000000"
+        dark = darktheme.active
+        self.back, self.fore = back or (dark.field if dark else "#ffffff"), fore or (dark.text if dark else "#000000")
+        on_dark = dark and not darktheme.is_light(self.back)
+        self.dim, self.out = (_DARK_DIM, _DARK_OUT) if on_dark else (_DIM, _OUT)
         self.canvas.configure(background=self.back, highlightbackground=self.back, highlightcolor=self.accent)
         self.draw()
 
@@ -367,7 +374,7 @@ class MonthGrid:
         canvas.delete("all")
         width, height, top, cell_w, cell_h = self._layout()
         year, month = self.shown
-        gray = self.fore if self.enabled else _DIM
+        gray = self.fore if self.enabled else self.dim
         head = self._head()
         if self.view == "days":
             title = [(calendar.month_name[month], "zoom-months"), (str(year), "zoom-years")]
@@ -383,7 +390,7 @@ class MonthGrid:
         for x, step in ((cell_w / 2, -1), (width - cell_w / 2, 1)):
             reachable = self.enabled and self._can_turn(step)
             canvas.create_polygon(x + step * size * 0.6, head / 2, x - step * size * 0.6, head / 2 - size,
-                                  x - step * size * 0.6, head / 2 + size, fill=gray if reachable else _OUT)
+                                  x - step * size * 0.6, head / 2 + size, fill=gray if reachable else self.out)
         if self.view == "days":
             self._draw_days(top, cell_w, cell_h, gray)
         else:
@@ -406,15 +413,15 @@ class MonthGrid:
         head = self._head()
         for column, weekday in enumerate(self._calendar().iterweekdays()):
             canvas.create_text((column + 0.5) * cell_w, head + self._names() / 2,
-                               text=calendar.day_abbr[weekday][:2], font=self.font, fill=_DIM)
+                               text=calendar.day_abbr[weekday][:2], font=self.font, fill=self.dim)
         today = datetime.date.today()
         radius = max(4, min(cell_w, cell_h) / 2 - 1)
         for row, week in enumerate(self._weeks()):
             for column, day in enumerate(week):
                 x, y = (column + 0.5) * cell_w, top + (row + 0.5) * cell_h
-                color = gray if day.month == month else _DIM
+                color = gray if day.month == month else self.dim
                 if not self._choosable(day):
-                    color = _OUT
+                    color = self.out
                 if day == self.value:
                     canvas.create_oval(x - radius, y - radius, x + radius, y + radius, fill=self.accent, width=0)
                     color = self.accent_text
@@ -451,7 +458,7 @@ class MonthGrid:
             row, column = divmod(index, 4)
             x0, y0 = column * cell_w + gap, head + row * cell_h + gap
             x1, y1 = x0 + cell_w - 2 * gap, y0 + cell_h - 2 * gap
-            color = (gray if inside else _DIM) if choosable else _OUT
+            color = (gray if inside else self.dim) if choosable else self.out
             if key == chosen:
                 canvas.create_rectangle(x0, y0, x1, y1, fill=self.accent, width=0)
                 color = self.accent_text

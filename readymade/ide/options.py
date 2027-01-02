@@ -11,13 +11,12 @@ your user settings (see readymade.usersettings):
 
 from __future__ import annotations
 
-import sys
 import tkinter as tk
 import weakref
 from tkinter import font as tkfont
 from tkinter import ttk
 
-from readymade import appearance, scaling, systemtheme, usersettings
+from readymade import appearance, darktheme, systemtheme, usersettings
 from readymade.ide import helptext, themes, tooltips
 from readymade.ide.dialog import Dialog
 from readymade.protocol import Cmd
@@ -110,7 +109,7 @@ def apply(app):
         panel.apply_theme(chosen)
 
 
-DARK_TTK = "readymade-dark"  # the ttk theme of the Dark option; Light is the IDE's usual one (clam)
+DARK_TTK = darktheme.DARK_TTK  # the ttk theme of the Dark option; Light is the IDE's usual one (clam)
 
 
 def apply_chrome(app, chrome):
@@ -136,46 +135,13 @@ def apply_chrome(app, chrome):
     for menu in (app.explorer.menu, app.explorer.python_menu, app.explorer.icon_menu, app.explorer.libraries_menu,
                  app.explorer.files_menu, app.watches_panel.menu, app.breakpoints_panel.menu):
         color_menus(menu, chrome)
-    dark_title_bar(app.root, chrome is not None)
-
-
-# clam's own sizes in Tk 8, where they're pixels (Tk 9's are in points, so they follow the screen).
-_CLAM_SIZES = {
-    "TButton": {"padding": (5,)}, "TMenubutton": {"padding": (5,)}, "Toolbutton": {"padding": (2,)},
-    "TCheckbutton": {"padding": (2,), "indicatorsize": (10,), "indicatormargin": (1, 1, 4, 1)},
-    "TRadiobutton": {"padding": (2,), "indicatorsize": (10,), "indicatormargin": (1, 1, 4, 1)},
-    "TCombobox": {"arrowsize": (14,)}, "TSpinbox": {"padding": (2, 0, 10, 0), "arrowsize": (10,)},
-    "TScrollbar": {"arrowsize": (14,)}, "TScale": {"arrowsize": (14,), "sliderlength": (30,)},
-    "TLabelframe": {"labelmargins": (0, 0, 0, 4)}, "TNotebook.Tab": {"padding": (6, 2, 6, 2)},
-    "Sash": {"sashthickness": (6,)}, "Heading": {"padding": (3,)},
-    "Item": {"indicatorsize": (12,), "indicatormargins": (2, 2, 4, 2)},
-}
-
-
-def use_clam(root):
-    """Use ttk's clam theme, with its sizes to suit the screen. (Dark is made from it.)"""
-    style = ttk.Style(root)
-    style.theme_use("clam")
-    scaling.fit_trees(root)
-    if scaling.factor != 1 and tk.TkVersion < 8.7:
-        for name, sizes in _CLAM_SIZES.items():
-            style.configure(name, **{option: [scaling.px(size) for size in each] for option, each in sizes.items()})
+    darktheme.title_bar(app.root, chrome is not None)
 
 
 def _style_own(style, chrome):
     """readymade's own ttk styles, which each theme needs (a theme keeps its own styles)."""
     style.configure("Dots.TButton", padding=px(2, 0))
     style.configure("Note.TLabel", foreground=chrome.note if chrome else "gray40")
-
-
-# ttk's standard styles. A new theme takes its parent's drawing but not these styles' settings
-# (like the tabs' padding), so the dark theme starts from copies of them.
-_STANDARD_STYLES = (
-    ".", "TButton", "Toolbutton", "TCheckbutton", "TRadiobutton", "TCombobox", "TEntry", "TSpinbox", "TFrame",
-    "TLabel", "TLabelframe", "TLabelframe.Label", "TMenubutton", "TNotebook", "TNotebook.Tab", "TPanedwindow",
-    "Sash", "TProgressbar", "TScale", "TScrollbar", "TSeparator", "TSizegrip", "Treeview", "Treeview.Heading",
-    "Heading", "Item", "Cell",
-)
 
 
 # The form's ttk controls in the designer keep the light look (their Preview. styles): they show
@@ -194,38 +160,7 @@ def _create_dark_theme(style, c, light):
                                     "map": style.map(name) or {}}
                 for name in _PREVIEWED}  # (the light theme is the one in use here)
     previews["Preview.TNotebook"]["configure"]["padding"] = 0  # (a TabStrip's pages: none, as when it runs)
-    copied = {name: {"configure": style.configure(name) or {}, "map": style.map(name) or {}}
-              for name in _STANDARD_STYLES}  # (the light theme is the one in use here)
-    style.theme_create(DARK_TTK, parent=light, settings=copied)
-    style.theme_settings(DARK_TTK, {
-        ".": {
-            "configure": {"background": c.window, "foreground": c.text, "fieldbackground": c.field,
-                          "bordercolor": c.border, "lightcolor": c.button, "darkcolor": c.window,
-                          "troughcolor": c.trough, "selectbackground": c.selection, "selectforeground": c.text,
-                          "insertcolor": c.text, "arrowcolor": c.text, "focuscolor": c.border},
-            "map": {"foreground": [("disabled", c.disabled)], "fieldbackground": [("disabled", c.window)]},
-        },
-        "TButton": {"configure": {"background": c.button},
-                    "map": {"background": [("pressed", c.button_active), ("active", c.button_active)]}},
-        "TEntry": {"configure": {"fieldbackground": c.field}},
-        "TCombobox": {"configure": {"fieldbackground": c.field, "background": c.button},
-                      "map": {"fieldbackground": [("readonly", c.field)], "foreground": [("readonly", c.text)],
-                              "background": [("active", c.button_active)]}},
-        "Treeview": {"configure": {"background": c.field, "fieldbackground": c.field, "foreground": c.text},
-                     "map": {"background": [("selected", c.selection)], "foreground": [("selected", c.text)]}},
-        "Treeview.Heading": {"configure": {"background": c.button, "foreground": c.text},
-                             "map": {"background": [("active", c.button_active)]}},
-        "TNotebook": {"configure": {"background": c.window, "bordercolor": c.border}},
-        "TNotebook.Tab": {"configure": {"background": c.tab, "foreground": c.text, "bordercolor": c.border},
-                          "map": {"background": [("selected", c.window), ("active", c.button_active)]}},
-        "TScrollbar": {"configure": {"background": c.button, "troughcolor": c.trough, "bordercolor": c.border},
-                       "map": {"background": [("active", c.button_active)]}},
-        **previews,
-        "TCheckbutton": {"configure": {"indicatorbackground": c.field, "indicatorforeground": c.text},
-                         "map": {"background": [("active", c.window)]}},
-        "TRadiobutton": {"configure": {"indicatorbackground": c.field, "indicatorforeground": c.text},
-                         "map": {"background": [("active", c.window)]}},
-    })
+    darktheme.create(style, c, light, previews)
 
 
 _usual_menu_colors: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # menu -> its colors before Dark
@@ -245,24 +180,6 @@ def color_menus(menu, chrome):
     menu.configure(**colors)
     for child in menu.children.values():  # (not by its entries: menubar.py takes off submenus that can't be used)
         color_menus(child, chrome)
-
-
-def dark_title_bar(window, dark):
-    """On Windows 10 and 11, a dark title bar (the system draws it, so Tk's colors can't)."""
-    if sys.platform != "win32":
-        return
-    try:
-        import ctypes
-
-        window.update_idletasks()
-        hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
-        value = ctypes.c_int(1 if dark else 0)
-        for attribute in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE; 19 before Windows 10 20H1
-            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
-                break
-        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0027)  # redraw the frame (NOMOVE|NOSIZE|NOZORDER|FRAMECHANGED)
-    except (AttributeError, OSError):
-        pass  # an older Windows: the title bar stays as it is
 
 
 class OptionsDialog(Dialog):
