@@ -116,6 +116,7 @@ def light_system(monkeypatch):
     from readymade import systemtheme
 
     monkeypatch.setattr(systemtheme, "is_dark", lambda root: False)
+    monkeypatch.setattr(systemtheme, "mac_shows_dark", lambda root: False)
 
 
 @pytest.fixture(autouse=True)

@@ -181,10 +181,10 @@ def set_app_icon(path):
 def use_theme(name):
     """The program's look, as its project chose it (Project > Program Theme): "system" for light or
     dark as the computer is set, "dark", or None for the usual. Before any form loads."""
-    if name in darktheme.CHOICES:
-        darktheme.start(app_root(), name)
-    elif name:
+    if name and name not in darktheme.CHOICES:
         print(f"The project's theme is {name!r}; it can be {' or '.join(map(repr, darktheme.CHOICES))}", file=sys.stderr)
+        name = None
+    darktheme.start(app_root(), name or None)
 
 
 def _project_settings(folder, *keys):

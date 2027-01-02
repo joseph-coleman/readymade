@@ -150,7 +150,7 @@ def launcher_source(project, startup):
         f"import {', '.join(names)}  # noqa: F401  (so PyInstaller bundles every form and module)\n"
         "from readymade import forms\n"
         "\n"
-        + (f"use_theme({theme!r})\n" if theme else "")
+        f"use_theme({theme!r})\n"
         + (f"use_icon(app_path({icon!r}))\n" if icon else "use_icon(None)\n")
         + f"forms.{startup}.show()\n"
         "main_loop()\n"

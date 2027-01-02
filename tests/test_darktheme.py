@@ -201,13 +201,27 @@ def test_a_macs_windows_are_told(monkeypatch):
     assert told == [("::tk::unsupported::MacWindowStyle", "appearance", window, "darkaqua"),
                     ("wm", "attributes", window, "-appearance", "dark"),
                     ("wm", "attributes", window, "-appearance", "light")]
-    darktheme.window_made(window)  # no theme chosen: left alone
+    darktheme.window_made(window)  # no program started
     assert len(told) == 3
+
+
+@pytest.mark.parametrize("dark", [True, False])
+def test_without_a_theme_a_mac_chooses(monkeypatch, dark):
+    """macOS makes such a program dark by itself, so its colors have to suit that."""
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(systemtheme, "mac_shows_dark", lambda root: dark)
+    try:
+        darktheme.start(None, None)
+        assert darktheme.active is (DARK if dark else None)
+        assert darktheme._mac_appearance == ("dark" if dark else "light")  # (kept, if the Mac's setting changes)
+    finally:
+        darktheme.stop()
 
 
 def test_the_project_setting(tmp_path):
     project = Project.create(tmp_path / "Shop")
-    assert "use_theme(" not in package.launcher_source(project, "Form1")
+    source = package.launcher_source(project, "Form1")  # (said without one too: see darktheme.start)
+    assert source.index("use_theme(None)") < source.index("forms.Form1.show()")
     project.set_setting("theme", "system")
     source = package.launcher_source(project, "Form1")
     assert source.index("use_theme('system')") < source.index("forms.Form1.show()")

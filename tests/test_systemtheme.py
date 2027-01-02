@@ -7,7 +7,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from readymade.systemtheme import is_dark  # (the real one: conftest.py replaces the module's)
+from readymade import systemtheme
+from readymade.systemtheme import is_dark, mac_shows_dark  # (the real ones: conftest.py replaces the module's)
 
 
 class Registry:
@@ -59,6 +60,7 @@ def test_mac(monkeypatch, version, command, answer, setting, dark):
         return subprocess.CompletedProcess(words, 0 if setting else 1, setting, "")
 
     monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(systemtheme, "mac_shows_dark", mac_shows_dark)  # (the real one: see conftest.py)
     monkeypatch.setattr(subprocess, "run", run)
     monkeypatch.setattr(tk, "TkVersion", version)
     assert is_dark(SimpleNamespace(tk=SimpleNamespace(call=call, getboolean=bool))) is dark

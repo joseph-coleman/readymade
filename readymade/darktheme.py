@@ -44,13 +44,16 @@ CHOICES = ("system", "dark")  # a project's theme setting (without one, programs
 
 active: Chrome | None = None  # the program's colors when it's dark (never set in the IDE)
 designed: Chrome | None = None  # the same for the forms in the IDE's designer (see readymade.ide.formlook)
-_mac_appearance = ""  # on a Mac: how the program's windows look, if its theme was chosen ("light" or "dark")
+_mac_appearance = ""  # on a Mac: how the program's windows look, from its start ("light" or "dark")
 
 
 def start(root, choice):
-    """Give a program the look its project chose, before any of its forms load."""
+    """Give a program the look its project chose, before any of its forms load. Without a choice
+    (None) it's the usual one, which a Mac makes dark by itself while it's set so: then the
+    colors here have to suit that."""
     global active, _mac_appearance
-    dark = choice == "dark" or (choice == "system" and systemtheme.is_dark(root))
+    dark = choice == "dark" or (choice == "system" and systemtheme.is_dark(root)) or (
+        choice is None and sys.platform == "darwin" and systemtheme.mac_shows_dark(root))
     active = COLORS if dark else None
     if sys.platform == "darwin":  # (each window is told: see window_made)
         _mac_appearance = "dark" if dark else "light"
