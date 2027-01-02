@@ -13,6 +13,7 @@ import pytest
 from readymade import Form, darktheme, formfile, package, systemtheme
 from readymade import form as form_module
 from readymade.controls import REGISTRY
+from readymade.controls.dates import MonthGrid
 from readymade.project import Project
 
 pytestmark = pytest.mark.usefixtures("display")
@@ -127,10 +128,29 @@ def test_chosen_colors_stay_and_can_be_read(program):
     assert color(form.Plain.widget, "foreground") == "#000000"
 
 
-def test_a_macs_buttons_keep_its_text_color(program, monkeypatch):
-    form = program("dark", ("Button", "Navy", None, {"backcolor": "#000080"}), ("Label", "Label1", None, {"backcolor": "#000080"}))
-    monkeypatch.setattr(sys, "platform", "darwin")  # which draws a button's background its own way
-    assert form.Navy._foreground() is None and form.Label1._foreground() == "#ffffff"
+@elsewhere
+def test_what_a_mac_draws_keeps_its_text_color(program, monkeypatch):
+    """A Mac ignores the backcolor of its own buttons and fields: text to suit it wouldn't suit them."""
+    native = ("Button", "ComboBox", "UpDown", "DatePicker", "TimePicker")
+    shown = ("Label", "TextBox", "CheckBox", "ListBox", "Calendar")
+    form = program("dark", *((kind, kind + "1", None, {"backcolor": YELLOW}) for kind in native + shown),
+                   ("CheckBox", "Toggle", None, {"backcolor": YELLOW, "appearance": "button", "flat": True}))
+    assert all(form.controls[kind + "1"]._foreground() == "#000000" for kind in native + shown)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    assert [kind for kind in native + shown if form.controls[kind + "1"]._foreground() is None] == list(native)
+    assert form.Toggle._foreground() is None
+
+
+@elsewhere
+def test_a_macs_drop_downs_can_be_read(program, monkeypatch):
+    form = program("dark", ("ComboBox", "Combo", None, {"backcolor": YELLOW}))
+    monkeypatch.setattr(sys, "platform", "darwin")
+    form.Combo._paint()  # its list is yellow, though its field isn't
+    drop = form.root.tk.call("ttk::combobox::PopdownWindow", form.Combo.widget) + ".f.l"
+    assert [str(form.root.tk.call(drop, "cget", option)) for option in ("-background", "-foreground")] == [YELLOW, "#000000"]
+    month = MonthGrid(form.root)
+    month.paint(YELLOW, None)
+    assert month.fore == "#000000"
 
 
 @elsewhere

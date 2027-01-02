@@ -4,6 +4,7 @@ registry of control types (see readymade.controls)."""
 from __future__ import annotations
 
 import copy
+import sys
 import tkinter as tk
 import weakref
 from dataclasses import dataclass
@@ -136,6 +137,9 @@ class Control:
     prop_dialogs: dict[str, str] = {}
     # With no backcolor of its own, a label-like control shows its container's color.
     inherits_backcolor = False
+
+    # On a Mac the system draws its background, whatever backcolor is: so its usual text color suits it.
+    _mac_draws_background = False
 
     index = None  # in a control array, its index (self.Digit[3].index is 3); otherwise None
     form = None  # the Form it's on, while a program runs (None in the designer)
@@ -476,7 +480,7 @@ class Control:
     def _chosen_background(self):
         """In a dark program: the background the form's author chose for it, its own or its
         container's ("" if it has the usual one). The usual text color might not show on it."""
-        if darktheme.active is None:
+        if darktheme.active is None or (sys.platform == "darwin" and self._mac_draws_background):
             return ""
         shown = str(self._background() or "")
         return shown if shown.startswith("#") and shown != darktheme.active.window else ""

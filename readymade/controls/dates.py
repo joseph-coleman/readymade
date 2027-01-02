@@ -330,6 +330,8 @@ class MonthGrid:
 
     def paint(self, back, fore):
         dark = darktheme.active
+        if dark and back and not fore:
+            fore = darktheme.text_on(back)
         self.back, self.fore = back or (dark.field if dark else "#ffffff"), fore or (dark.text if dark else "#000000")
         on_dark = dark and not darktheme.is_light(self.back)
         self.dim, self.out = (_DARK_DIM, _DARK_OUT) if on_dark else (_DIM, _OUT)
@@ -1101,6 +1103,7 @@ class DatePicker(_Field, _Dated, BackColor, ForeColor, Font, TabStop, Cursor, To
     time is typed. change runs as the value changes."""
 
     type_name = "DatePicker"
+    _mac_draws_background = True
     default_size = (128, 24)
     default_event = "change"
     events = (Event("change"), Event("keypress", ("key",)), *_FOCUS_EVENTS)
@@ -1171,6 +1174,7 @@ class TimePicker(_Field, _Changes, BackColor, ForeColor, Font, TabStop, Cursor, 
     limit the times. change runs as the time changes."""
 
     type_name = "TimePicker"
+    _mac_draws_background = True
     default_size = (104, 24)
     default_event = "change"
     events = (Event("change"), Event("keypress", ("key",)), *_FOCUS_EVENTS)

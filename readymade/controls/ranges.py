@@ -133,6 +133,7 @@ class UpDown(Ranged, BackColor, ForeColor, Font, Aligned, TabStop, Cursor, Toolt
     value changes once the text is a number in range. change runs as the value changes."""
 
     type_name = "UpDown"
+    _mac_draws_background = True
     default_size = (72, 24)
     default_event = "change"
     events = (Event("change"), Event("keypress", ("key",)), *_FOCUS_EVENTS)

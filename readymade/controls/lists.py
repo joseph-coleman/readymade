@@ -6,6 +6,7 @@ import sys
 import tkinter as tk
 from tkinter import ttk
 
+from readymade import darktheme
 from readymade.controls.base import _FOCUS_EVENTS, Control, Event, register
 from readymade.controls.traits import Aligned, Anchored, BackColor, Cursor, Font, ForeColor, TabStop, Tooltip
 
@@ -52,6 +53,7 @@ class ComboBox(_ListItems, BackColor, ForeColor, Font, Aligned, TabStop, Cursor,
     """A drop-down list. With editable False the user can only pick from the list."""
 
     type_name = "ComboBox"
+    _mac_draws_background = True
     default_size = (120, 24)
     default_event = "change"
     events = (Event("change"), Event("click", policy="latest"), Event("keypress", ("key",)), *_FOCUS_EVENTS)
@@ -147,6 +149,8 @@ class ComboBox(_ListItems, BackColor, ForeColor, Font, Aligned, TabStop, Cursor,
             # In the designer, the preview style: it stays light in a dark IDE, as the program will be.
             self._combo["style"] = "Preview.TCombobox" if self.design else "TCombobox"
         self._list_option("background", bg)
+        if bg and not fg and darktheme.active is not None:
+            fg = darktheme.text_on(bg)  # (a Mac's field ignores bg, but the list shows it)
         self._list_option("foreground", fg)
 
     def _apply_font(self):
