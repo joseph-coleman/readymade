@@ -104,6 +104,16 @@ def test_dark_is_the_whole_ide_except_the_form(app):
     assert app.form.surface.cget("background") != chrome.workspace
 
 
+def test_menus_colors_come_and_go(app):
+    menu = tk.Menu(app.root, tearoff=False)
+    submenu = tk.Menu(menu, tearoff=False)  # in no entry, as when it can't be used (menubar.py)
+    usual = [str(m.cget("disabledforeground")) for m in (menu, submenu)]
+    options.color_menus(menu, themes.DARK.chrome)
+    assert [str(m.cget("disabledforeground")) for m in (menu, submenu)] == [themes.DARK.chrome.disabled] * 2
+    options.color_menus(menu, None)
+    assert [str(m.cget("disabledforeground")) for m in (menu, submenu)] == usual
+
+
 def test_cancel_changes_nothing(app):
     dialog = options.OptionsDialog(app)
     dialog.theme.set("dark")

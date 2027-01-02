@@ -205,18 +205,19 @@ _usual_menu_colors: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()  # m
 
 
 def color_menus(menu, chrome):
-    """Menus, where the system lets Tk color them (Linux; Windows and macOS draw their own)."""
+    """Color a menu and its submenus, where the system lets Tk: all of them on Linux, and on Windows
+    all but the menu bar itself (Tk's 9.1 branch has a fix, bug 11bd4a, that should color it too).
+    macOS draws its own."""
     if menu not in _usual_menu_colors:
         _usual_menu_colors[menu] = {key: menu.cget(key) for key in
-                                    ("background", "foreground", "activebackground", "activeforeground", "selectcolor")}
+                                    ("background", "foreground", "activebackground", "activeforeground", "disabledforeground",
+                                     "selectcolor")}
     colors = _usual_menu_colors[menu] if chrome is None else {
         "background": chrome.window, "foreground": chrome.text, "activebackground": chrome.selection,
-        "activeforeground": chrome.text, "selectcolor": chrome.text}
+        "activeforeground": chrome.text, "disabledforeground": chrome.disabled, "selectcolor": chrome.text}
     menu.configure(**colors)
-    end = menu.index("end")
-    for index in range(end + 1 if end is not None else 0):
-        if menu.type(index) == "cascade":
-            color_menus(menu.nametowidget(menu.entrycget(index, "menu")), chrome)
+    for child in menu.children.values():  # (not by its entries: menubar.py takes off submenus that can't be used)
+        color_menus(child, chrome)
 
 
 def dark_title_bar(window, dark):

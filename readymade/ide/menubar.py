@@ -16,7 +16,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from readymade import menus
-from readymade.ide import helptext
+from readymade.ide import helptext, options
 from readymade.ide.tooldialog import formatting_dialog, linting_dialog
 from readymade.protocol import Cmd
 
@@ -297,32 +297,57 @@ def _key_pressed(app, item):
 
 def _make(app, parent, menu):
     widget = tk.Menu(parent, tearoff=False)
-    rules = []  # (index, enabled, checked variable, checked)
+    rules = []  # (index, enabled, submenu, checked variable, checked)
     for entry in menu.items:
         if entry is SEPARATOR:
             widget.add_separator()
             continue
         last = widget.index("end")
         index = 0 if last is None else last + 1
+        variable = submenu = None
         if isinstance(entry, Menu):
-            widget.add_cascade(label=entry.label, menu=_make(app, widget, entry))
-            variable = None
+            submenu = _make(app, widget, entry)
+            widget.add_cascade(label=entry.label, menu=submenu)
         elif isinstance(entry, Check):
             variable = entry.variable(app) if entry.variable else tk.BooleanVar(app.root, False)
-            widget.add_checkbutton(label=entry.label, variable=variable, command=lambda c=entry.command: c(app))
+            widget.add_checkbutton(label=entry.label, variable=variable, command=_command(app, entry))
         else:
             widget.add_command(label=entry.label, accelerator=menus.accelerator(entry.key) if entry.key else "",
-                               command=lambda c=entry.command: c(app))
-            variable = None
+                               command=_command(app, entry))
         if entry.enabled is not None or getattr(entry, "checked", None) is not None:
-            rules.append((index, entry.enabled, variable, getattr(entry, "checked", None)))
+            rules.append((index, entry.enabled, submenu, variable, getattr(entry, "checked", None)))
     if rules:
         def update():
-            for index, enabled, variable, checked in rules:
+            for index, enabled, submenu, variable, checked in rules:
                 if enabled is not None:
-                    widget.entryconfigure(index, state=tk.NORMAL if enabled(app) else tk.DISABLED)
+                    _set_enabled(widget, index, enabled(app), submenu)
                 if checked is not None:
                     variable.set(bool(checked(app)))
 
         widget.configure(postcommand=update)
     return widget
+
+
+def _command(app, entry):
+    """What choosing entry does: its command, if it can be used (a dimmed one can be chosen, see _set_enabled)."""
+    def run():
+        if entry.enabled is None or entry.enabled(app):
+            entry.command(app)
+
+    return run
+
+
+def _set_enabled(menu, index, enabled, submenu=None):
+    """Make a menu entry usable or not. On Windows, Tk always draws a white shadow behind a disabled
+    entry's text, which is hard to read on Dark's menus. There, the entry is only dimmed: its
+    command does nothing (see _command), and its submenu is taken off so it can't open."""
+    chrome = options.theme().chrome
+    dim = not enabled and chrome is not None and sys.platform == "win32"
+    menu.entryconfigure(
+        index, state=tk.NORMAL if enabled or dim else tk.DISABLED,
+        foreground=chrome.disabled if dim else "", activeforeground=chrome.disabled if dim else "",
+        activebackground=chrome.window if dim else "")
+    if submenu is not None:
+        wanted = "" if dim else str(submenu)
+        if str(menu.entrycget(index, "menu")) != wanted:  # (Tk copies a menu bar's submenus each time they're set)
+            menu.entryconfigure(index, menu=wanted)
